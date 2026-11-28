@@ -560,7 +560,7 @@ export function classify(text, ctx = {}) {
   }
 
   const amount = parseAmount(raw);
-  const sendVerb = /\b(bhej|bhejo|bhejna|bhejdo|transfer|send|pay|chuka|chukao|de do|dedo|de dijiye)\b/.test(n);
+  const sendVerb = /\b(bhej|bhejo|bhejna|bhejne|bhejni|bhejiye|bhejdo|bhejenge|transfer|send|pay|chuka|chukao|chukane|de do|dedo|de dijiye)\b/.test(n);
   const moneyWord = /\b(paise|paisa|rupaye|rupay|rupees|rs|payment|udhaar|udhar)\b|₹/.test(n) || /₹/.test(raw);
   if (sendVerb && (moneyWord || amount)) {
     return { intent: 'pay', target: extractTarget(raw), amount };
