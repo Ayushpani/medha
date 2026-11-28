@@ -1,0 +1,23 @@
+{
+  "name": "yaad-saarthi",
+  "version": "0.1.0",
+  "description": "Voice-first medicine schedule for older Indians: speak the doctor's instructions, confirm by voice, get spoken reminders.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "web-push": "^3.6.7"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "puppeteer-core": "^23.11.1",
+    "ws": "^8.18.0"
+  }
+}
