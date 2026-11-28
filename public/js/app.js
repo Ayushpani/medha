@@ -20,6 +20,7 @@ import {
   onInstallChange, notificationPermission, notificationsSupported,
 } from './push.js';
 import { askAgent } from './agent.js';
+import * as device from './device.js';
 import { $, el, applyI18n, showScreen, screenNow, ICONS, confirmButton } from './ui.js';
 
 let config = { stt: false, llm: false, tts: false, push: false, messages: {} };
@@ -220,6 +221,8 @@ function recordTiming(timing, sayAt) {
 // quick haan/nahi/le li, handled earlier) and saving a number or UPI ID, where exact digits matter.
 // Without an AI key, offline, or when the AI fails, the built-in engine does everything.
 function confidentLocally(local) {
+  // Phone controls answer instantly on the phone: a torch should not wait for the cloud.
+  if (local.intent === 'device' && local.instant) return true;
   return local.intent === 'save_person' && Boolean(local.phone || local.upi);
 }
 
@@ -416,6 +419,7 @@ function executeLocal(r, text) {
     case 'save_person': return savePerson(r);
     case 'delete': return askDelete(r.query);
     case 'help': return say(t('r_help'));
+    case 'device': return doDevice(r.action);
     default:
       return say(t('r_not_understood'), {
         choices: ['ex_1', 'ex_4'].map((k) => ({ label: t(k), onClick: () => handleText(t(k)) })),
@@ -468,6 +472,9 @@ async function executePlan(plan, text, local) {
       case 'reveal_private': { const m = getMemory(a.id); if (m) return revealPrivate(m); break; }
       case 'mark_taken': return markNearestTaken();
       case 'today': return sayToday();
+      case 'torch': case 'alarm': case 'timer': case 'open_app': case 'play': case 'maps':
+      case 'sms': case 'battery': case 'sos': case 'share_location':
+        return doDevice(a, plan.reply);
       default: break;
     }
   }
@@ -754,7 +761,7 @@ function doCall(target, spoken) {
     convo.pending = { kind: 'need', field: 'phone', action: { type: 'call', name, relation: brain.relationOf(target) } };
     return say(t('r_need_phone', { name }), { listen: true, choices: numberChoices(name, brain.relationOf(target), 'call') });
   }
-  convo.pending = { kind: 'confirm', action: { type: 'call', href: telLink(person.phone) } };
+  convo.pending = { kind: 'confirm', action: { type: 'call', href: telLink(person.phone), phone: person.phone } };
   return say(spoken || t('r_call_confirm', { name }), {
     note: person.phone.replace(/(\d{5})(\d{5})/, '$1 $2'),
     choices: [
@@ -846,6 +853,91 @@ function openOrAskTap(href) {
   }, 1200);
 }
 
+// ---------- The phone itself: torch, alarm, timer, apps, music, maps, SMS, battery, SOS ----------
+
+// A link shown as one big button (the web needs a tap to leave the app); the Android app opens it directly.
+async function openOrButton(href, line, buttonLabel) {
+  if (await device.openUrl(href)) return say(line);
+  return say(line, { choices: [{ label: buttonLabel, href, style: 'go' }, { label: t('back'), onClick: goHome }] });
+}
+
+async function doDevice(a, spoken) {
+  switch (a.type) {
+    case 'torch': {
+      const ok = await device.torch(a.on !== false);
+      if (!ok) return say(t('r_torch_fail'));
+      return say(spoken || t(a.on === false ? 'r_torch_off' : 'r_torch_on'), {
+        choices: a.on === false ? [] : [{ label: t('torch_off_btn'), primary: true, onClick: () => doDevice({ type: 'torch', on: false }) }],
+      });
+    }
+    case 'alarm': {
+      const [hour, minute] = String(a.time || '').split(':').map(Number);
+      if (!Number.isFinite(hour)) { convo.pending = { kind: 'need', field: 'when', action: { type: 'event', title: a.label || t('alarm_word') } }; return say(t('r_need_when'), { listen: true }); }
+      const at = new Date();
+      if (a.date) { const [y, mo, d] = a.date.split('-').map(Number); at.setFullYear(y, mo - 1, d); }
+      at.setHours(hour, minute || 0, 0, 0);
+      if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
+      const when = formatWhen(at);
+      // Same-day or next-day alarms go to the phone's Clock app when Medha runs as the Android app.
+      if (!a.date && await device.setAlarm({ hour, minute: minute || 0, label: a.label })) return say(spoken || t('r_alarm_clock', { when }));
+      const e = addEvent({ title: a.label || t('alarm_word'), at: at.getTime(), remindAt: at.getTime() });
+      convo.pending = { kind: 'undo_event', id: e.id };
+      renderHome();
+      return say(spoken || t('r_alarm_set', { when }), { note: t('undo_hint'), choices: undoChoices(), listen: true });
+    }
+    case 'timer': {
+      const minutes = Math.max(1, Math.min(600, Number(a.minutes) || 0));
+      if (!a.minutes) { convo.pending = null; return say(t('r_timer_need')); }
+      if (await device.setTimer({ seconds: Math.round(minutes * 60), label: a.label })) return say(spoken || t('r_timer_set', { n: minutes }));
+      const at = Date.now() + minutes * 60000;
+      addEvent({ title: a.label || t('timer_word'), at, remindAt: at });
+      renderHome();
+      return say(spoken || t('r_timer_set', { n: minutes }));
+    }
+    case 'open_app': {
+      const r = await device.openApp(a.app);
+      if (r.opened) return say(t('r_app_opened', { app: r.label }));
+      if (!r.href) return say(t('r_app_unknown', { app: r.label }));
+      return openOrButton(r.href, spoken || t('r_app_open', { app: r.label }), t('open_btn', { app: r.label }));
+    }
+    case 'play':
+      return openOrButton(device.youtubeLink(a.query), spoken || t('r_play', { q: a.query || 'bhajan' }), t('open_btn', { app: 'YouTube' }));
+    case 'maps':
+      return openOrButton(device.mapsLink(a.query || '', a.directions), spoken || t('r_maps', { q: a.query || '' }), t('open_btn', { app: 'Maps' }));
+    case 'sms': {
+      const person = brain.findPerson(a.person || '', state.people);
+      const href = device.smsLink(person && person.phone, a.message);
+      return say(spoken || t('r_sms_confirm', { name: displayName(person ? person.name : a.person || ''), msg: a.message || '' }), {
+        choices: [{ label: t('send_sms_btn'), href, style: 'go' }, { label: t('cancel'), onClick: cancelPending }],
+      });
+    }
+    case 'battery': {
+      const b = await device.battery();
+      if (!b) return say(t('r_battery_unknown'));
+      return say(t(b.charging ? 'r_battery_charging' : b.level <= 20 ? 'r_battery_low' : 'r_battery', { n: b.level }));
+    }
+    case 'share_location':
+    case 'sos': return doSOS(a.type === 'sos', a.person);
+    default: return say(spoken || t('r_not_understood'));
+  }
+}
+
+// SOS: tell family where the elder is, with one tap, and offer the emergency number. Never sends anything by itself.
+async function doSOS(urgent, who) {
+  const family = who ? brain.findPerson(who, state.people) : (state.people.find((p) => p.phone && /beti|beta|bete|bahu|pati|patni|daughter|son|wife|husband/i.test(p.relation || p.name)) || state.people.find((p) => p.phone));
+  await say(t(urgent ? 'r_sos_finding' : 'r_location_finding'));
+  const loc = await device.location();
+  const place = loc ? device.placeLink(loc) : '';
+  const msg = t(urgent ? 'sos_message' : 'location_message', { name: state.name || '' }) + (place ? ' ' + place : '');
+  const choices = [];
+  if (family && family.phone) choices.push({ label: t('open_wa_btn') + ': ' + displayName(family.name), href: whatsappLink(family.phone, msg), style: 'go' });
+  else choices.push({ label: t('open_wa_btn'), href: whatsappLink(null, msg), style: 'go' });
+  if (urgent && family && family.phone) choices.push({ label: t('call_now_btn') + ': ' + displayName(family.name), href: telLink(family.phone) });
+  if (urgent) choices.push({ label: t('call_112_btn'), href: 'tel:112' });
+  const line = loc ? t(urgent ? 'r_sos_ready' : 'r_location_ready', { name: family ? displayName(family.name) : t('family_word') }) : t('r_location_fail');
+  return say(line, { choices });
+}
+
 // ---------- Pending answers ----------
 
 function cancelPending() {
@@ -866,6 +958,7 @@ async function confirmPending() {
     return say(t('r_deleted'));
   }
   if (a.type === 'pay_stage') return a.run();
+  if (a.type === 'call' && a.phone && await device.directCall(a.phone)) return say(t('r_calling'));
   if (a.href) {
     const keep = convo.lastChoices;
     openOrAskTap(a.href);

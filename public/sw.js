@@ -1,10 +1,10 @@
 // Service worker: makes the app installable, opens offline, and shows push reminders.
 
-const VERSION = 'yaad-v2-4';
+const VERSION = 'medha-v1';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/manifest.webmanifest', '/icon.svg',
   '/js/app.js', '/js/ui.js', '/js/brain.js', '/js/parser.js', '/js/store.js', '/js/voice.js', '/js/i18n.js',
-  '/js/lock.js', '/js/actions.js', '/js/push.js', '/js/agent.js',
+  '/js/lock.js', '/js/actions.js', '/js/push.js', '/js/agent.js', '/js/device.js',
   '/js/lang/hi.js', '/js/lang/hinglish.js', '/js/lang/en.js', '/js/lang/mr.js', '/js/lang/bn.js', '/js/lang/ta.js',
 ];
 

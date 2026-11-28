@@ -442,6 +442,42 @@ export function extractMessage(text) {
   return between ? between[1].trim() : null;
 }
 
+// ---------- Controlling the phone ----------
+// Torch, battery, SOS and location are answered on the phone at once (instant: true). Alarms, timers, apps and
+// music go to the agent when it is reachable (it understands times and names better) and fall back to these.
+
+const OFF_WORD = /\b(band|bujha|bujhao|bujha do|off|बंद|बुझा|बुझाओ)\b/;
+
+export function deviceCommand(raw, n = norm(raw), now = new Date()) {
+  const r = String(raw || '').toLowerCase();
+  const torchWord = /\b(torch|tourch|tarch|flash ?light|flashlight)\b|टॉर्च/.test(r) || /\b(torch|tarch)\b/.test(n);
+  // "Torch almirah mein hai" is a memory, not a command: a command has a switching word.
+  if (torchWord && /\b(jala|jalao|jala do|jalaiye|on|chalu|start|band|bujha|bujhao|off|karo|kar do|kijiye)\b|जला|चालू|बंद|बुझा|ऑन/.test(n + ' ' + r) && !/\b(kahan|kaha|rakh|rakha|rakhi|where)\b/.test(n)) {
+    return { instant: true, action: { type: 'torch', on: !OFF_WORD.test(n) && !OFF_WORD.test(r) } };
+  }
+  if (/\b(bachao|emergency|sos|madad chahiye|madad karo|madad kijiye)\b|बचाओ|मदद चाहिए|मदद करो/.test(n + ' ' + r)) return { instant: true, action: { type: 'sos' } };
+  if (/\b(battery|betri|charge kitna|charging)\b|बैटरी/.test(n + ' ' + r)) return { instant: true, action: { type: 'battery' } };
+  if (/\b(location|lokeshan|main kahan hoon|mera pata bhej|meri jagah)\b|लोकेशन/.test(n + ' ' + r)) {
+    const to = raw.match(/^(.+?)\s+(?:ko|को)\s/);
+    return { instant: true, action: { type: 'share_location', person: to ? to[1].trim() : null } };
+  }
+  if (/\btimer\b|टाइमर/.test(n + ' ' + r)) {
+    const m = n.match(/(\d+)\s*(?:minute|minat|min|mint|ghante|ghanta|hour)/);
+    const minutes = m ? Number(m[1]) * (/ghant|hour/.test(m[0]) ? 60 : 1) : null;
+    return { instant: false, action: { type: 'timer', minutes, label: null } };
+  }
+  if (/\b(alarm|alaram)\b|अलार्म/.test(n + ' ' + r)) {
+    const when = parseWhen(raw, now);
+    const time = when && when.hasTime ? String(when.date.getHours()).padStart(2, '0') + ':' + String(when.date.getMinutes()).padStart(2, '0') : null;
+    return { instant: false, action: { type: 'alarm', time, label: null } };
+  }
+  const play = n.match(/^(?:youtube (?:pe|par|mein) )?(.+?) (?:lagao|laga do|chalao|chala do|bajao|baja do|sunao|suna do|play karo|play)$/);
+  if (play && /\b(bhajan|gaana|gana|gaane|song|music|kirtan|aarti|katha|news|khabar|youtube)\b/.test(n)) return { instant: false, action: { type: 'play', query: play[1].replace(/\b(youtube|pe|par)\b/g, '').trim() } };
+  const open = n.match(/^(.+?) (?:kholo|khol do|kholiye|open karo|open kar do|open|chalu karo)$/);
+  if (open) return { instant: false, action: { type: 'open_app', app: open[1].trim() } };
+  return null;
+}
+
 // ---------- Understanding one sentence ----------
 
 const MED_WORD = /\b(goli|dawai|capsule|syrup|injection|drops|inhaler|tablet)\b/;
@@ -453,6 +489,8 @@ export function classify(text, ctx = {}) {
   if (!n) return { intent: 'empty' };
 
   if (isSecret(raw)) return { intent: 'secret' };
+  const dev = deviceCommand(raw, n, now);
+  if (dev) return { intent: 'device', ...dev };
   if (/\b(aaj)\b.*\b(kya|kaun|kaunsi|baaki|bachi|plan|program)\b|\bwhat.*today\b|\btoday.*(plan|schedule)\b/.test(n)) return { intent: 'today' };
   if (/\b(kya kar sakti|kya kar sakte|madad|help|kaise use)\b/.test(n)) return { intent: 'help' };
 

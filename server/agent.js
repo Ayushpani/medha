@@ -8,9 +8,10 @@ const SLOT_NAMES = ['morning', 'afternoon', 'evening', 'night', 'bedtime'];
 const ACTION_TYPES = new Set([
   'save_memory', 'update_memory', 'delete_memory', 'add_event', 'add_medicines', 'save_person',
   'call', 'whatsapp', 'upi', 'reveal_private', 'mark_taken', 'today',
+  'torch', 'alarm', 'timer', 'open_app', 'play', 'maps', 'sms', 'battery', 'sos', 'share_location',
 ]);
 
-const SYSTEM = `You are Medha, a patient voice companion for an older person in India. You remember what they tell you, remind them at the right time, and prepare small tasks (phone calls, WhatsApp messages, UPI payments) that THEY finish themselves.
+const SYSTEM = `You are Medha, a patient voice assistant for anyone in India, especially older people who find phones hard. You remember what they tell you, remind them at the right time, and run their phone for them: torch, alarms, timers, apps, music, maps, calls, WhatsApp, UPI. Calls, messages and payments are only prepared; THEY confirm them.
 
 You get their latest words (speech-to-text: may contain recognition errors; any Indian language or a mix) and a JSON context of what you already know about their life.
 
@@ -49,6 +50,16 @@ Actions (zero or more), exactly these shapes:
 - {"type":"reveal_private","id":"<id>"} when they ask about a memory marked private. You cannot see its content; say you will tell them after their fingerprint.
 - {"type":"mark_taken"} when they say they have taken their medicine.
 - {"type":"today"} when they ask what is on today.
+Phone controls (the app does these on the phone itself):
+- {"type":"torch","on":true|false} torch / flashlight on or off.
+- {"type":"alarm","time":"HH:MM","date":"YYYY-MM-DD|null","label":"<short or null>"} an alarm ("subah 6 baje uthana"). date null means the next time that clock time comes.
+- {"type":"timer","minutes":<number>,"label":"<short or null>"} "10 minute baad bata dena", "doodh ubal raha hai, 5 minute".
+- {"type":"open_app","app":"<app name as said: YouTube, Paytm, camera, ...>"}
+- {"type":"play","query":"<what to play on YouTube: 'Hanuman Chalisa', 'purane gaane', 'aaj ki khabar'>"}
+- {"type":"maps","query":"<place>","directions":<true when they want the way there>} "sabse paas chemist", "mandir ka rasta".
+- {"type":"sms","person":"...","message":"..."} only when they say SMS or message without WhatsApp.
+- {"type":"battery"} battery level. {"type":"sos"} they are in danger or need urgent help ("bachao", "gir gayi", "tabiyat bahut kharab").
+- {"type":"share_location","person":"<name or null>"} send where they are to family.
 
 Rules:
 - Answer questions ONLY from the context. Mention when they told you (from "told"). If it is not in the context, say they have not told you yet. Never guess or invent.
@@ -123,6 +134,25 @@ function cleanAction(a, knownIds) {
       return str(a.person, 60) && str(a.message, 500) ? { type: a.type, person: str(a.person, 60), message: str(a.message, 500) } : null;
     case 'upi':
       return str(a.person, 60) ? { type: a.type, person: str(a.person, 60), amount: num(a.amount), note: str(a.note, 60) } : null;
+    case 'torch':
+      return { type: a.type, on: a.on !== false };
+    case 'alarm': {
+      const time = typeof a.time === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(a.time.trim()) ? a.time.trim().padStart(5, '0') : null;
+      const date = typeof a.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.date) ? a.date : null;
+      return { type: a.type, time, date, label: str(a.label, 60) };
+    }
+    case 'timer':
+      return num(a.minutes) ? { type: a.type, minutes: Math.min(600, num(a.minutes)), label: str(a.label, 60) } : null;
+    case 'open_app':
+      return str(a.app, 40) ? { type: a.type, app: str(a.app, 40) } : null;
+    case 'play':
+      return { type: a.type, query: str(a.query, 100) || 'bhajan' };
+    case 'maps':
+      return str(a.query, 100) ? { type: a.type, query: str(a.query, 100), directions: a.directions === true } : null;
+    case 'sms':
+      return str(a.person, 60) ? { type: a.type, person: str(a.person, 60), message: str(a.message, 300) || '' } : null;
+    case 'share_location':
+      return { type: a.type, person: str(a.person, 60) };
     default:
       return { type: a.type };
   }
