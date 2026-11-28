@@ -1,0 +1,16 @@
+{
+  "appId": "in.medha.app",
+  "appName": "Medha",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#C2410C"
+    }
+  }
+}

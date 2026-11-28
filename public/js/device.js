@@ -124,3 +124,43 @@ export function location(timeoutMs = 8000) {
 }
 
 export const placeLink = (loc) => 'https://maps.google.com/?q=' + loc.lat.toFixed(5) + ',' + loc.lon.toFixed(5);
+
+// ---------- Reminders inside the Android app ----------
+// Web Push does not reach an app's WebView, so the APK schedules the same reminders as phone notifications,
+// which ring even when Medha is closed. items: [{ id, at, title, body }] from the app's schedule.
+
+const notifier = isNativeApp && cap.Plugins ? cap.Plugins.LocalNotifications : null;
+export const nativeReminders = Boolean(notifier);
+let lastNative = '';
+
+function numericId(id) {
+  let h = 0;
+  for (const ch of String(id)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  return Math.abs(h) % 2147483647;
+}
+
+export async function scheduleNative(items) {
+  if (!notifier) return false;
+  const key = JSON.stringify(items);
+  if (key === lastNative) return true;
+  try {
+    const perm = await notifier.checkPermissions();
+    if (perm.display !== 'granted' && (await notifier.requestPermissions()).display !== 'granted') return false;
+    const pending = await notifier.getPending();
+    if (pending.notifications.length) await notifier.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+    const future = items.filter((it) => it.at > Date.now() + 5000);
+    if (future.length) {
+      await notifier.schedule({
+        notifications: future.map((it) => ({
+          id: numericId(it.id), title: it.title, body: it.body,
+          schedule: { at: new Date(it.at), allowWhileIdle: true },
+          extra: { remind: it.id },
+        })),
+      });
+    }
+    lastNative = key;
+    return true;
+  } catch {
+    return false;
+  }
+}

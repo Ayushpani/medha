@@ -5,3 +5,5 @@ data
 test
 docs
 *.md
+android
+capacitor.config.json

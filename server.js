@@ -34,6 +34,19 @@ app.use((req, res, next) => {
   next();
 });
 
+// The Android app's pages come from https://localhost inside the APK, so the API answers that origin too.
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && /^(https|capacitor):\/\/localhost$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public'), {
   extensions: ['html'],
   setHeaders(res, file) {

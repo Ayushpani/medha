@@ -1361,7 +1361,8 @@ function scheduleSync() {
       events: upcomingEvents().slice(0, 20).map((e) => ({ title: e.title, at: e.at })),
     };
     try { await fetch('/api/family/' + state.familyCode, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); } catch { /* offline */ }
-    if (notificationPermission() === 'granted' && config.push) syncSchedule(state.deviceId, scheduleItems());
+    if (device.nativeReminders) device.scheduleNative(scheduleItems());
+    else if (notificationPermission() === 'granted' && config.push) syncSchedule(state.deviceId, scheduleItems());
   }, 900);
 }
 
@@ -1551,7 +1552,7 @@ function renderYaadein() {
 }
 
 async function renderSettings() {
-  const link = location.origin + '/family.html?code=' + state.familyCode;
+  const link = (window.MEDHA_API || location.origin) + '/family.html?code=' + state.familyCode;
   $('familyCode').textContent = state.familyCode;
   $('familyLink').href = link;
   $('nameInput').value = state.name;
@@ -1682,7 +1683,7 @@ function wire() {
   $('remSkip').addEventListener('click', () => handleReminderReply('skip'));
 
   $('copyLink').addEventListener('click', async () => {
-    const link = location.origin + '/family.html?code=' + state.familyCode;
+    const link = (window.MEDHA_API || location.origin) + '/family.html?code=' + state.familyCode;
     try { await navigator.clipboard.writeText(link); $('copyLink').textContent = t('copied'); } catch { prompt('', link); }
     setTimeout(() => { $('copyLink').textContent = t('copy_link'); }, 2000);
   });
