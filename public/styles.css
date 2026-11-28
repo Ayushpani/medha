@@ -239,15 +239,6 @@ a.btn { text-decoration: none; text-align: center; }
 #screen-talk[data-state="answering"] .ring { width: 150px; height: 150px; }
 #screen-talk[data-state="answering"] .mic { width: 96px; height: 96px; }
 
-/* Doctor dictating: transcript and the medicines heard so far, nothing else. */
-.doctor-block { display: none; margin-top: 22px; padding-top: 18px; border-top: 1.5px solid var(--line); }
-#screen-talk[data-state="doctor"] .doctor-block { display: block; }
-#screen-talk[data-state="doctor"] .reply-block, #screen-talk[data-state="doctor"] .choices { display: none; }
-#screen-talk[data-state="doctor"] .heard { font-size: 1.05em; color: var(--ink); max-height: 9.5em; overflow-y: auto; }
-#screen-talk[data-state="doctor"] .ring { background: radial-gradient(circle, var(--accent-ring) calc(42% + var(--level, 0) * 12%), var(--accent-soft) calc(43% + var(--level, 0) * 12%), var(--accent-soft) 70%, transparent 71%); }
-#screen-talk[data-state="doctor"] .mic-icon { display: none; }
-#screen-talk[data-state="doctor"] .wave-icon { display: block; animation: pulse 1.2s ease-in-out infinite; }
-#screen-talk[data-state="doctor"] #stopBtn { display: flex; }
 .live-meds { list-style: none; margin: 6px 0 0; padding: 0; }
 .live-meds li { padding: 10px 0; border-top: 1px solid var(--line); font-weight: 700; }
 .live-meds li span { display: block; font-weight: 400; font-size: 0.85em; color: var(--muted); }

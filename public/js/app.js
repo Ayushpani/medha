@@ -29,7 +29,6 @@ const convo = {
   pending: null,      // what the next sentence answers (see handlePending)
   reminder: null,     // the reminder on screen, if any
   turn: null,         // the active listening turn
-  doctor: false,
   failures: 0,
   lastReply: '',
   returnTimer: null,
@@ -54,10 +53,10 @@ function intentOf(text) {
 // ---------- Speaking and the talk screen ----------
 
 // States: listening (a new request), answering (listening for the answer to a question, which stays on screen),
-// doctor (long dictation, no interruptions), thinking, reply.
+// thinking, reply.
 function setTalk(stateName) {
   $('screen-talk').dataset.state = stateName;
-  const label = { listening: t('listening'), answering: t('answering'), doctor: t('doctor_listening'), thinking: t('thinking') }[stateName] || t('speak');
+  const label = { listening: t('listening'), answering: t('answering'), thinking: t('thinking') }[stateName] || t('speak');
   $('talkLabel').textContent = label;
   $('talkHint').textContent = stateName === 'listening' ? t('listening_hint') : '';
 }
@@ -107,7 +106,6 @@ function goHome() {
   clearTimeout(convo.returnTimer);
   if (convo.turn) { convo.turn.cancel(); convo.turn = null; }
   stopSpeaking();
-  convo.doctor = false;
   renderHome();
   showScreen('home');
 }
@@ -237,9 +235,8 @@ function dictionary() {
 
 // One listening turn.
 //   answer: started by the app after a question (the question stays on screen; silence ends it quietly)
-//   doctor: long dictation, never interrupted; medicines heard so far appear live
 //   capture: hand the words to a callback instead of the conversation (voice search)
-async function startListening({ answer = false, doctor = false, capture = null } = {}) {
+async function startListening({ answer = false, capture = null } = {}) {
   if (convo.turn) {
     if (convo.turn.auto && !answer) { convo.turn.cancel(); convo.turn = null; }   // a tap during auto-listen starts fresh
     else { convo.turn.stop(); return; }                                           // a second tap ends the turn
@@ -257,20 +254,17 @@ async function startListening({ answer = false, doctor = false, capture = null }
     showScreen('talk');
     $('heardText').textContent = '';
     if (!answer) { $('replyText').textContent = ''; setChoices([]); }
-    if (doctor) $('liveMeds').innerHTML = '';
-    setTalk(doctor ? 'doctor' : answer ? 'answering' : 'listening');
+    setTalk(answer ? 'answering' : 'listening');
   }
   let turn;
   try {
     turn = await listen({
       engine: useCloud() ? 'cloud' : 'browser',
       lang: langInfo().speech,
-      long: doctor,
       waitMs: answer ? 6000 : 8000,
       onInterim: (txt) => {
         if (capture) { $('searchInput').value = txt; renderYaadein(); return; }
         $('heardText').textContent = txt;
-        if (doctor) renderLiveMeds(txt);
       },
       onLevel: (level) => $('ring').style.setProperty('--level', level.toFixed(2)),
       languages: langInfo().wispr,
@@ -306,17 +300,7 @@ async function startListening({ answer = false, doctor = false, capture = null }
     const now = Date.now();
     convo.timing = { start: result.endedAt || now, heardAt: now, stt: result.endedAt ? now - result.endedAt : null, engine: result.engine };
   }
-  return handleHeard({ ...result, doctor });
-}
-
-// Doctor mode: while the doctor talks, show the medicines understood so far.
-function renderLiveMeds(text) {
-  const list = $('liveMeds');
-  list.innerHTML = '';
-  for (const m of parseMedicines(text).filter((d) => d.name || d.slots.length || d.clock.length || d.dose)) {
-    const parts = [describeDose(m.dose), describeTimes(m), describeFood(m.food), describeDuration(m.duration)].filter(Boolean).join(', ');
-    list.appendChild(el('li', { class: m.name ? '' : 'missing' }, [m.name || t('name_unknown'), el('span', { text: parts })]));
-  }
+  return handleHeard(result);
 }
 
 async function voiceError(code) {
@@ -330,7 +314,7 @@ async function voiceError(code) {
   return say(t(key));
 }
 
-async function handleHeard({ text, confidence, lang, doctor }) {
+async function handleHeard({ text, confidence, lang }) {
   $('heardText').textContent = text;
   if (!text) {
     convo.failures += 1;
@@ -345,7 +329,7 @@ async function handleHeard({ text, confidence, lang, doctor }) {
     return say(t('r_noisy'));
   }
   convo.failures = 0;
-  return handleText(text, { lang, doctor });
+  return handleText(text, { lang });
 }
 
 // ---------- Understanding one sentence ----------
@@ -389,13 +373,7 @@ async function handleText(text, meta = {}) {
   if (intent === 'taken' && !convo.pending) return markNearestTaken();
   if ((intent === 'yes' || intent === 'no') && text.split(/\s+/).length <= 2) return say(t('r_no_question'));
 
-  let local = brain.classify(text, { now: new Date() });
-
-  // What the doctor dictated is about medicines, even when it also mentions days or other things.
-  if (meta.doctor && local.intent !== 'medicine') {
-    const drafts = parseMedicines(text).filter((m) => m.name || m.slots.length || m.clock.length || m.dose);
-    if (drafts.length) local = { intent: 'medicine', drafts };
-  }
+  const local = brain.classify(text, { now: new Date() });
 
   // Private things stay on the phone: saving and asking about them never reaches the agent.
   if (local.intent === 'save' && (local.private || state.settings.lockAll)) return savePrivate(cleanMemoryText(text), local.subject);
@@ -404,7 +382,6 @@ async function handleText(text, meta = {}) {
     if (priv) return revealPrivate(priv);
   }
   if (local.intent === 'today' && !(config.llm && navigator.onLine)) return sayToday();
-  if (local.intent === 'doctor' && !meta.doctor) return startDoctor();
 
   if (!convo.timing) convo.timing = { start: Date.now(), heardAt: Date.now(), stt: null, engine: 'typed' };
   if (config.llm && navigator.onLine && !confidentLocally(local, text)) {
@@ -491,7 +468,6 @@ async function executePlan(plan, text, local) {
       case 'reveal_private': { const m = getMemory(a.id); if (m) return revealPrivate(m); break; }
       case 'mark_taken': return markNearestTaken();
       case 'today': return sayToday();
-      case 'doctor_mode': return startDoctor();
       default: break;
     }
   }
@@ -1328,16 +1304,6 @@ $('photoInput').addEventListener('change', async () => {
   photoTarget = null;
 });
 
-// ---------- Doctor mode ----------
-
-// The doctor dictates the whole prescription. The app only listens (never interrupts), shows the medicines it has
-// understood so far, and asks about gaps once the doctor has finished.
-async function startDoctor() {
-  convo.pending = null;
-  await say(t('r_doctor_start'));
-  return startListening({ doctor: true });
-}
-
 // ---------- Rendering ----------
 
 const STATUS_KEY = { taken: 'status_taken', due: 'status_due', missed: 'status_missed', skipped: 'status_skipped', snoozed: 'status_snoozed' };
@@ -1598,7 +1564,6 @@ function wire() {
   $('micReminder').addEventListener('click', () => startListening());
   $('stopBtn').addEventListener('click', () => { if (convo.turn) convo.turn.stop(); });
   $('talkBack').addEventListener('click', () => { convo.pending = null; goHome(); });
-  $('doctorBtn').addEventListener('click', () => startDoctor());
   $('typeBtnHome').addEventListener('click', openTyping);
   $('typeSheet').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1680,7 +1645,7 @@ async function init() {
   setCloudVoice(config.tts);
   setSpeechAppLang(getLang());
   warmUp();
-  prefetchVoice([t('ok'), t('r_cancelled'), t('r_heard_nothing'), t('r_private_ask'), t('r_med_heard_one'), t('r_doctor_start')], state.settings.rate);
+  prefetchVoice([t('ok'), t('r_cancelled'), t('r_heard_nothing'), t('r_private_ask'), t('r_med_heard_one')], state.settings.rate);
   pruneEvents();
   if (!state.setup) startOnboarding();
   else { renderAll(); showScreen('home'); }

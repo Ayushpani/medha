@@ -454,7 +454,6 @@ export function classify(text, ctx = {}) {
 
   if (isSecret(raw)) return { intent: 'secret' };
   if (/\b(aaj)\b.*\b(kya|kaun|kaunsi|baaki|bachi|plan|program)\b|\bwhat.*today\b|\btoday.*(plan|schedule)\b/.test(n)) return { intent: 'today' };
-  if (/\b(doctor)\b.*\b(baat|sun|suno|record|bolenge|bataenge)\b|\blisten to (the )?doctor\b/.test(n)) return { intent: 'doctor' };
   if (/\b(kya kar sakti|kya kar sakte|madad|help|kaise use)\b/.test(n)) return { intent: 'help' };
 
   if (/\b(mita|hata|bhool ja|bhul ja|delete|remove|forget)\b/.test(n) && !/\bsab mita\b/.test(n)) {
