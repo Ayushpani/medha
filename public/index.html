@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FBFAF7">
+  <meta name="theme-color" content="#F4F2EE">
   <meta name="description" content="Medha: a voice companion that remembers what you tell it, reminds you on time, and prepares calls, payments and messages.">
   <title>Medha</title>
   <link rel="manifest" href="/manifest.webmanifest">
@@ -96,23 +96,24 @@
 
     <!-- One conversation turn: listening, thinking, reply -->
     <section class="screen" id="screen-talk" data-state="listening" hidden>
-      <div class="top-row">
+      <div class="talk-bar">
         <button class="text-btn" id="talkBack" type="button">
           <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
           <span data-i18n="back"></span>
         </button>
+        <p class="talk-title"><span class="brand-dot" aria-hidden="true"></span>Medha</p>
+        <span class="talk-bar-end"></span>
       </div>
-      <div class="heard-block">
-        <p class="label" data-i18n="you_said"></p>
-        <p class="heard" id="heardText" aria-live="polite"></p>
+      <!-- The whole conversation, until the task is done: earlier turns above, the current one at the bottom -->
+      <div class="thread" id="thread">
+        <div class="thread-log" id="threadLog"></div>
+        <div class="bubble bot live" id="replyBlock">
+          <p class="reply" id="replyText" aria-live="polite"></p>
+          <p class="note" id="replyNote"></p>
+        </div>
+        <div class="choices" id="choices"></div>
+        <p class="bubble user live" id="heardText" aria-live="polite"></p>
       </div>
-      <div class="reply-block" id="replyBlock">
-        <p class="who" data-i18n="saarthi"></p>
-        <p class="reply" id="replyText" aria-live="polite"></p>
-        <p class="note" id="replyNote"></p>
-      </div>
-      <div class="spacer"></div>
-      <div class="choices" id="choices"></div>
       <div class="mic-zone">
         <div class="ring" id="ring">
           <button class="mic" id="micTalk" type="button" data-i18n-label="speak">

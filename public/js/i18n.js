@@ -112,7 +112,10 @@ export function describeFood(food) {
 }
 
 export function describeTimes(med) {
-  const parts = (med.slots || []).map((s) => t('slot_' + s));
+  // "subah 8 baje" already says morning: a slot covered by a clock time is not said twice.
+  const slotOf = (c) => { const h = Number(c.split(':')[0]); return h < 12 ? 'morning' : h < 16 ? 'afternoon' : h < 20 ? 'evening' : 'night'; };
+  const covered = new Set((med.clock || []).map(slotOf));
+  const parts = (med.slots || []).filter((s) => !covered.has(s)).map((s) => t('slot_' + s));
   for (const c of med.clock || []) {
     const [h, m] = c.split(':').map(Number);
     const d = new Date(); d.setHours(h, m, 0, 0);

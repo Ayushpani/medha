@@ -141,32 +141,6 @@ a.btn { text-decoration: none; text-align: center; }
 .hint { font-size: 0.9em; color: var(--muted); max-width: 32ch; min-height: 1.3em; }
 .quiet-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 2px; }
 
-/* Talk screen */
-.heard-block { margin-top: 12px; }
-.heard { font-size: 1.15em; color: var(--muted); line-height: 1.3; min-height: 1.3em; overflow-wrap: anywhere; }
-.reply-block { margin-top: 26px; padding-top: 20px; border-top: 1.5px solid var(--line); }
-.who { font-size: 0.9em; font-weight: 700; color: var(--accent); }
-.reply.long { font-size: 1.3em; }
-.reply { margin-top: 6px; font-size: 1.6em; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
-.note { margin-top: 12px; font-size: 0.95em; color: var(--muted); }
-.choices { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
-.choices .btn + .btn { margin-top: 0; }
-.ring { width: 200px; height: 200px; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: background 0.2s; }
-
-#screen-talk[data-state="listening"] .reply-block,
-#screen-talk[data-state="listening"] .choices,
-#screen-talk[data-state="thinking"] .choices { display: none; }
-#screen-talk[data-state="listening"] .heard { font-size: 1.8em; font-weight: 700; color: var(--ink); }
-#screen-talk[data-state="listening"] .ring { background: radial-gradient(circle, var(--accent-ring) calc(42% + var(--level, 0) * 12%), var(--accent-soft) calc(43% + var(--level, 0) * 12%), var(--accent-soft) 70%, transparent 71%); }
-#screen-talk[data-state="listening"] .mic-icon { display: none; }
-#screen-talk[data-state="listening"] .wave-icon { display: block; animation: pulse 1.2s ease-in-out infinite; }
-#screen-talk[data-state="thinking"] .mic-icon { display: none; }
-#screen-talk[data-state="thinking"] .dots-icon { display: block; fill: #fff; stroke: none; animation: pulse 1s ease-in-out infinite; }
-#screen-talk[data-state="thinking"] .reply-block { opacity: 0.35; }
-#screen-talk:not([data-state="listening"]) #stopBtn { display: none; }
-#screen-talk[data-state="reply"] .ring, #screen-talk[data-state="thinking"] .ring { width: auto; height: auto; }
-#screen-talk[data-state="reply"] .mic { width: 96px; height: 96px; }
-#screen-talk[data-state="reply"] .mic .icon { width: 42px; height: 42px; }
 @keyframes pulse { 50% { opacity: 0.55; } }
 
 /* Lists screen */
@@ -233,14 +207,6 @@ a.btn { text-decoration: none; text-align: center; }
   body { background: #F0EDE6; }
   .app, .rem { background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
 }
-
-/* Listening for an answer by itself: the question stays on screen. */
-#screen-talk[data-state="answering"] .ring { background: radial-gradient(circle, var(--accent-ring) calc(42% + var(--level, 0) * 12%), var(--accent-soft) calc(43% + var(--level, 0) * 12%), var(--accent-soft) 70%, transparent 71%); }
-#screen-talk[data-state="answering"] .mic-icon { display: none; }
-#screen-talk[data-state="answering"] .wave-icon { display: block; animation: pulse 1.2s ease-in-out infinite; }
-#screen-talk[data-state="answering"] .heard { color: var(--ink); font-weight: 600; }
-#screen-talk[data-state="answering"] .ring { width: 150px; height: 150px; }
-#screen-talk[data-state="answering"] .mic { width: 96px; height: 96px; }
 
 .live-meds { list-style: none; margin: 6px 0 0; padding: 0; }
 .live-meds li { padding: 10px 0; border-top: 1px solid var(--line); font-weight: 700; }
@@ -362,9 +328,6 @@ a.btn { text-decoration: none; text-align: center; }
 .btn.cal-add { display: inline-flex; min-height: 44px; font-size: 0.78em; width: auto; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 12px; margin: 8px 0 0; color: var(--ink); background: var(--bg); }
 #calSyncNote { margin-top: 14px; text-align: center; }
 
-/* Talk screen: the reply as a calm caption card */
-.reply-block { padding: 18px; border-top: none; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); }
-.mic { background: var(--accent); box-shadow: 0 8px 22px rgba(194, 65, 12, 0.3); }
 
 /* The tab bar carries the speak button on list screens. */
 #micYaadein { display: none; }
@@ -426,9 +389,166 @@ body { background: var(--bg); }
 .talk-orb .icon { padding: 0; width: 30px; height: 30px; background: none !important; color: #fff !important; }
 
 /* Cards that remain (settings, reply) are outlined, not floating. */
-.panel, .reply-block { box-shadow: none; border: 1px solid var(--line); }
+.panel { box-shadow: none; border: 1px solid var(--line); }
 .card { border-width: 1px; }
 .icon-btn.ghost { box-shadow: none; background: var(--soft); }
 .section-head h2 { flex: 1; min-width: 0; }
 .section-head .text-btn { white-space: nowrap; flex: none; }
 .home-hint { display: none; }
+
+/* =====================================================================================================
+   Medha design, final layer. Neutral paper background, white grouped sections (no ruled borders),
+   sentence-case headings, one brand colour (saffron) for speaking, green for done. Large and calm.
+   ===================================================================================================== */
+:root {
+  --bg: #F4F2EE;
+  --surface: #FFFFFF;
+  --ink: #1F1D1A;
+  --muted: #6B665F;
+  --line: #ECE8E1;
+  --soft: #EFECE6;
+  --accent: #C2410C;
+  --accent-soft: #FCEBDF;
+  --accent-ring: #F7D3BC;
+  --go: #1E7A3C;
+  --go-soft: #E2F2E6;
+  --sky: #E8EEF4;
+  --radius: 20px;
+  --lift: 0 1px 2px rgba(31, 29, 26, 0.04);
+}
+body { background: var(--bg); }
+h1 { font-weight: 700; letter-spacing: -0.015em; }
+.btn { border-radius: 16px; font-weight: 700; }
+.btn.primary { background: var(--ink); }
+.btn.outline { border: 1.5px solid #DAD5CC; background: var(--surface); }
+.btn.go { border-radius: 18px; }
+
+/* App bar */
+.appbar-date { color: var(--muted); font-weight: 600; font-size: 0.85em; }
+.appbar h1 { font-size: 1.75em; font-weight: 700; }
+.avatar-btn { background: var(--surface); box-shadow: var(--lift); border: 1px solid var(--line); }
+.summary { margin-top: 8px; color: var(--muted); font-size: 1em; }
+
+/* Section headings in sentence case */
+.section-head { margin: 26px 2px 10px; }
+.section-head h2 { font-size: 1.12em; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.section-head .text-btn { color: var(--accent); font-weight: 700; }
+
+/* Week: a white strip, today outlined */
+.week { background: var(--surface); border-radius: var(--radius); padding: 12px 6px; margin-top: 18px; box-shadow: var(--lift); }
+.week .dot { background: var(--soft); width: 32px; height: 32px; }
+.week li.today .dot { border: 2px solid var(--accent); background: var(--surface); }
+.week li.today { color: var(--accent); }
+
+/* Grouped lists: one white card, hairlines only inside it */
+.schedule, .say-list { background: var(--surface); border-radius: var(--radius); padding: 2px 16px; box-shadow: var(--lift); }
+.schedule li + li .sched, .say-list li + li .say-item { border-top: 1px solid var(--line); }
+.sched { min-height: 72px; padding: 14px 0; }
+.sched-time { width: 54px; font-weight: 700; color: var(--ink); }
+.thumb { width: 46px; height: 46px; border-radius: 14px; }
+.sched-title { font-weight: 700; }
+.rows.compact:empty { display: none; }
+.say-item { min-height: 60px; gap: 14px; }
+.say-icon { width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+.say-icon .icon { width: 18px; height: 18px; stroke-width: 2.2; }
+.say-quote { font-weight: 600; }
+.banner, .card-note { border: none; border-radius: 16px; }
+.card-note { background: var(--surface); box-shadow: var(--lift); }
+
+/* Other screens use the same cards */
+.card, .panel { border: none; border-radius: var(--radius); box-shadow: var(--lift); background: var(--surface); }
+.rows.list { background: var(--surface); border-radius: var(--radius); padding: 0 16px; box-shadow: var(--lift); }
+.rows.list:empty { display: none; }
+.rows.list .row:first-child { border-top: none; }
+.rows.list .row:last-child { border-bottom: none; }
+.row { border-top: 1px solid var(--line); }
+.rows .row:last-child { border-bottom: none; }
+.row-empty { border: none; padding: 18px 0; }
+.segments { background: #E9E5DE; }
+.search-row input { border: 1px solid var(--line); box-shadow: var(--lift); }
+.cal-day[aria-selected="true"] { background: var(--accent); }
+.cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+.cal-day[aria-selected="true"].today { color: #fff; }
+
+/* Bottom bar */
+.tabbar { border-top: 1px solid var(--line); box-shadow: 0 -2px 12px rgba(31, 29, 26, 0.04); }
+.tab { font-weight: 600; }
+.talk-orb { border-radius: 50%; width: 64px; height: 64px; box-shadow: 0 6px 16px rgba(194, 65, 12, 0.3); }
+
+/* ---------- Talk: a conversation, not a single caption ---------- */
+#screen-talk { flex: none; height: 100dvh; min-height: 0; padding: calc(10px + env(safe-area-inset-top)) 0 0; overflow: hidden; background: var(--bg); }
+.talk-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; min-height: 52px; flex: none; }
+.talk-bar .text-btn { color: var(--ink); width: 88px; }
+.talk-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1em; }
+.brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.talk-bar-end { width: 88px; }
+
+.thread {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 8px 20px 20px; display: flex; flex-direction: column; gap: 12px;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+.thread-log { display: flex; flex-direction: column; gap: 12px; margin-top: auto; }
+.bubble { margin: 0; max-width: 88%; overflow-wrap: anywhere; }
+.bubble.user {
+  align-self: flex-end; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 20px 20px 6px 20px;
+  font-size: 1.02em; font-weight: 600; line-height: 1.3;
+}
+.bubble.bot {
+  align-self: flex-start; background: var(--surface); padding: 14px 18px; border-radius: 20px 20px 20px 6px;
+  box-shadow: var(--lift);
+}
+.bubble.bot .reply { margin: 0; font-size: 1.05em; font-weight: 600; line-height: 1.35; }
+.bubble.bot .note { margin-top: 8px; font-size: 0.88em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bubble.bot .note:empty { display: none; }
+.thread-log .bubble.bot { box-shadow: none; background: rgba(255, 255, 255, 0.7); }
+/* The current turn: what is being said now, and the answer in large type */
+.bubble.user.live:empty { display: none; }
+.bubble.bot.live:has(.reply:empty) { display: none; }
+.bubble.bot.live { max-width: 100%; padding: 18px 20px; }
+.bubble.bot.live .reply { font-size: 1.4em; font-weight: 700; line-height: 1.28; }
+.bubble.bot.live .reply.long { font-size: 1.18em; }
+.bubble.bot.live .note { font-size: 1em; font-weight: 600; color: var(--ink); background: var(--soft); border-radius: 12px; padding: 8px 12px; display: inline-block; }
+#screen-talk[data-state="listening"] .bubble.user.live,
+#screen-talk[data-state="answering"] .bubble.user.live { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent-ring); font-size: 1.2em; }
+#screen-talk[data-state="thinking"] .bubble.bot.live { opacity: 0.4; }
+.choices { margin: 4px 0 0; gap: 10px; }
+.choices:empty { display: none; }
+#screen-talk[data-state="listening"] .choices, #screen-talk[data-state="thinking"] .choices { display: none; }
+
+/* The mic dock: always in the same place at the bottom */
+.mic-zone {
+  flex: none; gap: 4px; padding: 12px 20px calc(14px + env(safe-area-inset-bottom));
+  background: var(--surface); border-radius: 24px 24px 0 0;
+  box-shadow: 0 -4px 20px rgba(31, 29, 26, 0.06);
+}
+.ring { width: 108px; height: 108px; }
+.mic { width: 78px; height: 78px; background: var(--accent); box-shadow: 0 6px 16px rgba(194, 65, 12, 0.32); }
+.mic .icon { width: 34px; height: 34px; }
+.mic .wave-icon, .mic .dots-icon { display: none; }
+.mic-label { font-size: 1.05em; font-weight: 700; }
+.mic-zone .hint { font-size: 0.85em; min-height: 0; }
+.mic-zone .hint:empty { display: none; }
+#screen-talk[data-state="listening"] .ring, #screen-talk[data-state="answering"] .ring {
+  background: radial-gradient(circle, var(--accent-ring) calc(46% + var(--level, 0) * 14%), var(--accent-soft) calc(47% + var(--level, 0) * 14%), var(--accent-soft) 68%, transparent 69%);
+}
+#screen-talk[data-state="listening"] .mic-icon, #screen-talk[data-state="answering"] .mic-icon,
+#screen-talk[data-state="thinking"] .mic-icon { display: none; }
+#screen-talk[data-state="listening"] .wave-icon, #screen-talk[data-state="answering"] .wave-icon { display: block; animation: pulse 1.2s ease-in-out infinite; }
+#screen-talk[data-state="thinking"] .dots-icon { display: block; fill: #fff; stroke: none; animation: pulse 1s ease-in-out infinite; }
+#screen-talk:not([data-state="listening"]) #stopBtn { display: none; }
+#stopBtn { margin-top: 6px; }
+.number-row input { border: 1.5px solid #DAD5CC; border-radius: 14px; }
+.toggle { border: 1.5px solid #DAD5CC; border-radius: 14px; }
+.toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+/* Reminder overlay */
+.rem-photo { border-radius: 24px; background: var(--surface); }
+.rem-when { color: var(--accent); }
+
+@media (min-width: 560px) {
+  body { background: #E9E6E0; }
+  .app, .rem { background: var(--bg); box-shadow: none; }
+}
+.choices .btn.go { font-size: 1.25em; min-height: 72px; }
+.ring { width: 96px; height: 96px; }
+.mic-zone { gap: 2px; }
