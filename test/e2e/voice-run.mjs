@@ -100,18 +100,14 @@ console.log('  saved medicine:', JSON.stringify(med));
 console.log('--- several times of day by voice, any number of days ---');
 await ask('vitamin ki goli', ['subah aur raat', '45 din', 'haan'], 6000);
 
-console.log('--- doctor dictates without interruption ---');
-await page.evaluate(() => { window.__doctor.push('BP wali goli subah nashte ke baad ek mahine', 'aur ye do raat ko khane ke baad', 'calcium shaam ko das din tak'); });
-await page.evaluate(() => { window.__speech.push('haan', 'sugar wali', 'haan', 'haan'); });
-await page.click('#talkBack');
-await sleep(300);
-await page.click('#doctorBtn');
-await sleep(2500);
-await shot('v04-doctor-listening');
-console.log('  live list while the doctor talks:', await page.$$eval('#liveMeds li', (l) => l.map((x) => x.textContent)));
-await sleep(13000);
-console.log('> ' + (await logs()).join(' | ') + '\n  < ' + (await reply()));
-await shot('v05-doctor-done');
+console.log('--- Medha runs the phone ---');
+await ask('torch jalao', [], 2500);
+await shot('v04-torch');
+await ask('battery kitni hai', [], 2500);
+await ask('10 minute ka timer lagao', [], 2500);
+await ask('subah 6 baje ka alarm lagao', [], 2500);
+await shot('v05-alarm');
+console.log('  alarm saved as event:', await page.evaluate(() => JSON.parse(localStorage.getItem('medha-v1')).events.map((e) => e.title + ' @ ' + new Date(e.at).toTimeString().slice(0, 5))));
 
 console.log('--- memory from 200 days ago among 200 others ---');
 await ask('passport kahan hai', [], 2500);
