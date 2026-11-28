@@ -1,0 +1,21 @@
+name: Keep the server awake
+
+# Render's free web services sleep after 15 minutes without traffic, and the first request after that takes
+# about a minute. During Indian daytime hours this pings the health check every 10 minutes so the app and the
+# Android app answer at once. Set the repository variable MEDHA_API_URL to the server's address.
+
+on:
+  schedule:
+    - cron: '*/10 2-18 * * *'   # 07:30 to 00:30 IST
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping
+        env:
+          URL: ${{ vars.MEDHA_API_URL }}
+        run: |
+          if [ -z "$URL" ]; then echo "MEDHA_API_URL not set"; exit 0; fi
+          curl -s -m 90 "$URL/api/health" || true

@@ -6,6 +6,8 @@ Medha is a voice assistant for Indian phones. You tell it things in your own lan
 
 Built for the Scaler x Wispr Flow hackathon *India Runs on Voice*, theme **Everyday access for all**.
 
+**Live:** https://medha-o2lh.onrender.com (free hosting; the first request after a long idle period can take up to a minute).
+
 ---
 
 ## Contents
