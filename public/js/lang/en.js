@@ -186,4 +186,7 @@ export default {
   r_maybe_save: 'Should I remember this?',
   keep_btn: 'Yes, remember',
   no_btn: 'No',
+  r_pay_by_number: 'I copied the number of {name}. Open your UPI app, choose pay to mobile number, paste it and enter {amount} rupees. Check the name before your PIN.',
+  r_contacts_denied: 'Permission to read contacts was not given.',
+  r_contacts_added: 'Added {n} people from your phone.',
 };

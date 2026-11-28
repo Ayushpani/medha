@@ -1,6 +1,8 @@
 package in.medha.app;
 
 import android.Manifest;
+import android.app.AlarmManager;
+import android.os.Build;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -56,7 +58,8 @@ import java.util.TimeZone;
         @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE }),
         @Permission(alias = "mic", strings = { Manifest.permission.RECORD_AUDIO }),
         @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
-        @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR })
+        @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR }),
+        @Permission(alias = "notifications", strings = { "android.permission.POST_NOTIFICATIONS" })
     }
 )
 public class MedhaDevicePlugin extends Plugin {
@@ -193,6 +196,86 @@ public class MedhaDevicePlugin extends Plugin {
         JSObject out = new JSObject();
         out.put("contacts", list);
         call.resolve(out);
+    }
+
+    // Every contact with a phone number, for "Phone se log jodein".
+    @PluginMethod
+    public void allContacts(PluginCall call) {
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "allContactsAfterPermission");
+            return;
+        }
+        listAllContacts(call);
+    }
+
+    @PermissionCallback
+    private void allContactsAfterPermission(PluginCall call) {
+        if (getPermissionState("contacts") == PermissionState.GRANTED) listAllContacts(call);
+        else call.reject("permission_denied");
+    }
+
+    private void listAllContacts(PluginCall call) {
+        String[] cols = { ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER };
+        Map<String, String> seen = new LinkedHashMap<>();
+        try (Cursor c = getContext().getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, cols, null, null,
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")) {
+            while (c != null && c.moveToNext() && seen.size() < 2000) {
+                String n = c.getString(0);
+                String digits = c.getString(1) == null ? "" : c.getString(1).replaceAll("\\D", "");
+                if (n == null || digits.length() < 10) continue;
+                digits = digits.substring(digits.length() - 10);
+                if (!seen.containsKey(n)) seen.put(n, digits);
+            }
+        } catch (Exception e) {
+            call.reject("contacts_failed", e);
+            return;
+        }
+        JSArray list = new JSArray();
+        for (Map.Entry<String, String> e : seen.entrySet()) {
+            JSObject o = new JSObject();
+            o.put("name", e.getKey());
+            o.put("phone", e.getValue());
+            list.put(o);
+        }
+        JSObject out = new JSObject();
+        out.put("contacts", list);
+        call.resolve(out);
+    }
+
+    // ---------- Spoken reminders (work with the app closed and the phone locked) ----------
+
+    @PluginMethod
+    public void scheduleSpoken(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "scheduleAfterPermission");
+            return;
+        }
+        doSchedule(call);
+    }
+
+    @PermissionCallback
+    private void scheduleAfterPermission(PluginCall call) { doSchedule(call); }
+
+    private void doSchedule(PluginCall call) {
+        try {
+            JSArray items = call.getArray("items", new JSArray());
+            Reminders.replaceAll(getContext(), items);
+            JSObject out = new JSObject();
+            AlarmManager am = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+            out.put("exact", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms());
+            out.put("count", Reminders.stored(getContext()).length());
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("schedule_failed", e);
+        }
+    }
+
+    // Android 12+: exact alarms may need the person's permission; this opens that settings page.
+    @PluginMethod
+    public void openExactAlarmSettings(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            start(call, new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } else call.resolve();
     }
 
     // ---------- Opening apps and links ----------

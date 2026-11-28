@@ -141,38 +141,21 @@ export function location(timeoutMs = 8000) {
 export const placeLink = (loc) => 'https://maps.google.com/?q=' + loc.lat.toFixed(5) + ',' + loc.lon.toFixed(5);
 
 // ---------- Reminders inside the Android app ----------
-// Web Push does not reach an app's WebView, so the APK schedules the same reminders as phone notifications,
-// which ring even when Medha is closed. items: [{ id, at, title, body }] from the app's schedule.
+// Web Push does not reach an app's WebView. The APK sets an exact Android alarm per reminder; at its time a small
+// native service shows it on the lock screen and says it aloud, even with Medha closed and the phone locked.
+// items: [{ id, at, title, body, speech, lang }] from the app's schedule.
 
-const LN = 'LocalNotifications';
 export const nativeReminders = isNativeApp;
 let lastNative = '';
 
-function numericId(id) {
-  let h = 0;
-  for (const ch of String(id)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
-  return Math.abs(h) % 2147483647;
-}
-
 export async function scheduleNative(items) {
   if (!isNativeApp) return false;
-  const key = JSON.stringify(items);
+  const list = items.filter((it) => it.at > Date.now() + 5000).slice(0, 60)
+    .map((it) => ({ id: String(it.id), at: it.at, title: it.title, speech: it.speech || it.body || it.title, lang: it.lang || 'hi-IN' }));
+  const key = JSON.stringify(list);
   if (key === lastNative) return true;
   try {
-    const perm = await nativeCall('checkPermissions', {}, LN);
-    if (perm.display !== 'granted' && (await nativeCall('requestPermissions', {}, LN)).display !== 'granted') return false;
-    const pending = await nativeCall('getPending', {}, LN);
-    if (pending.notifications.length) await nativeCall('cancel', { notifications: pending.notifications.map((n) => ({ id: n.id })) }, LN);
-    const future = items.filter((it) => it.at > Date.now() + 5000);
-    if (future.length) {
-      await nativeCall('schedule', {
-        notifications: future.map((it) => ({
-          id: numericId(it.id), title: it.title, body: it.body,
-          schedule: { at: new Date(it.at).toISOString(), allowWhileIdle: true },
-          extra: { remind: it.id },
-        })),
-      }, LN);
-    }
+    await nativeCall('scheduleSpoken', { items: list });
     lastNative = key;
     return true;
   } catch {

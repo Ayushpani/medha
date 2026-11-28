@@ -600,13 +600,13 @@ async function savePrivate(text, subject) {
     const m = addMemory({ text, subject, kind: 'place', private: true, enc });
     convo.pending = { kind: 'undo', id: m.id, subject };
     renderHome();
-    return say(t('r_saved_private', { subject }), { note: t('undo_hint'), choices: undoChoices(), listen: true });
+    return say(t('r_saved_private', { subject }), { choices: undoChoices() });
   };
   if (!(await lockSupported())) {
     if (old) removeMemory(old.id);
     const m = addMemory({ text, subject, kind: 'place', private: true });
     convo.pending = { kind: 'undo', id: m.id, subject };
-    return say(t('r_saved_private', { subject }) + ' ' + t('r_lock_unsupported_save'), { choices: undoChoices(), listen: true });
+    return say(t('r_saved_private', { subject }) + ' ' + t('r_lock_unsupported_save'), { choices: undoChoices() });
   }
   const attempt = async (auto) => {
     const started = Date.now();
@@ -882,6 +882,27 @@ function owedTo(target) {
     .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
 }
 
+// Paying a person by their mobile number: every UPI app has "pay to mobile number". Medha copies the number,
+// opens the app, and says what to press. The person still checks the name and enters their PIN.
+const UPI_APPS = [{ app: 'Google Pay', key: 'gpay' }, { app: 'PhonePe', key: 'phonepe' }, { app: 'Paytm', key: 'paytm' }];
+async function payByNumber(name, phone, amount) {
+  const copy = async () => { try { await navigator.clipboard.writeText(phone); return true; } catch { return false; } };
+  await copy();
+  const open = async (a) => {
+    await copy();
+    const r = await device.openApp(a.app);
+    if (!r.opened && r.href) openLink(r.href);
+  };
+  convo.pending = null;
+  return say(t('r_pay_by_number', { name, amount }), {
+    note: phone.replace(/(\d{5})(\d{5})/, '$1 $2') + ' · ₹' + amount,
+    choices: [
+      ...UPI_APPS.map((a) => ({ label: t('open_btn', { app: a.app }), primary: a.key === (state.settings.upiApp || 'gpay'), onClick: () => { state.settings.upiApp = a.key; save(); open(a); } })),
+      { label: t('scan_qr_btn'), onClick: () => takePhoto({ qr: { name, amount } }) },
+    ],
+  });
+}
+
 // Scanning the payee's UPI QR once is the easy way; typing a UPI ID stays as a backup.
 function qrChoices({ name, amount }) {
   return [
@@ -890,15 +911,23 @@ function qrChoices({ name, amount }) {
   ];
 }
 
-function doPay(target, amount, spoken, stage = 'start') {
+async function doPay(target, amount, spoken, stage = 'start') {
   if (!target) { convo.pending = { kind: 'need', field: 'person', action: { type: 'upi', amount } }; return say(t('r_need_person'), { listen: true }); }
-  const person = brain.findPerson(target, state.people);
+  let person = brain.findPerson(target, state.people);
+  // Not saved with a UPI ID or number: look for the number in the phone's contacts.
+  if (!person || (!person.upi && !person.phone)) {
+    const found = await contactFor(target, (c) => doPay(c.name, amount, null, stage));
+    if (found === 'asked') return;
+    if (found) person = found;
+  }
   const owed = owedTo(target);
   const name = person ? person.name : owed ? owed.person : displayName(target);
   const value = amount || (owed && owed.amount);
   if (!value) { convo.pending = { kind: 'need', field: 'amount', action: { type: 'upi', target } }; return say(t('r_need_amount'), { listen: true }); }
   if (!person || !person.upi) {
     convo.pending = { kind: 'need', field: 'upi', action: { type: 'upi', target, name, amount: value } };
+    // Most people pay each other by mobile number, not UPI ID: copy the number and open their UPI app.
+    if (person && person.phone) return payByNumber(name, person.phone, value);
     return say(t('r_need_upi_qr', { name }), { listen: true, choices: qrChoices({ name, amount: value }) });
   }
   const known = Boolean(owed) || state.people.some((p) => p.id === person.id && p.createdAt < Date.now() - 60_000);
@@ -1455,7 +1484,11 @@ function scheduleSync() {
       events: upcomingEvents().slice(0, 20).map((e) => ({ title: e.title, at: e.at })),
     };
     try { await fetch('/api/family/' + state.familyCode, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); } catch { /* offline */ }
-    if (device.nativeReminders) device.scheduleNative(scheduleItems());
+    if (device.nativeReminders) {
+      // Said aloud by the phone's voice: Hindi script for Hindi and Hinglish, which that voice reads far better.
+      const lang = ['hi', 'hinglish'].includes(getLang()) ? 'hi-IN' : langInfo().speech;
+      device.scheduleNative(scheduleItems().map((it) => ({ ...it, speech: speechFor(it.body) || it.body, lang })));
+    }
     else if (notificationPermission() === 'granted' && config.push) syncSchedule(state.deviceId, scheduleItems());
   }, 900);
 }
@@ -1778,7 +1811,7 @@ function renderYaadein() {
   for (const b of document.querySelectorAll('#segments button')) b.setAttribute('aria-selected', String(b.dataset.tab === yaadeinTab));
   const list = $('yaadeinList');
   list.innerHTML = '';
-  $('importContacts').hidden = !(yaadeinTab === 'people' && contactPickerSupported);
+  $('importContacts').hidden = !(yaadeinTab === 'people' && (contactPickerSupported || device.isNativeApp));
   const empty = (key) => list.appendChild(el('li', { class: 'row-empty', text: t(key) }));
 
   if (yaadeinTab === 'memories') {
@@ -1981,7 +2014,14 @@ function wire() {
   $('yaadeinBack').addEventListener('click', goHome);
   for (const b of document.querySelectorAll('#segments button')) b.addEventListener('click', () => { yaadeinTab = b.dataset.tab; document.body.dataset.yaadeinTab = yaadeinTab; renderYaadein(); showScreen('yaadein'); });
   $('importContacts').addEventListener('click', async () => {
-    try { for (const c of await pickContacts()) upsertPerson({ name: c.name, phone: c.phone, relation: brain.relationOf(c.name) }); renderYaadein(); } catch { /* cancelled */ }
+    // Android app: every contact with a number (asks for permission once). Browser: the contact picker.
+    let list = [];
+    try {
+      list = device.isNativeApp ? ((await device.nativeCall('allContacts')).contacts || []) : await pickContacts();
+    } catch { return say(t('r_contacts_denied')); }
+    for (const c of list) upsertPerson({ name: c.name, phone: c.phone, relation: brain.relationOf(c.name) });
+    renderYaadein();
+    if (list.length) say(t('r_contacts_added', { n: list.length }));
   });
 
   $('remPrimary').addEventListener('click', () => handleReminderReply(convo.reminder && convo.reminder.kind === 'dose' ? 'taken' : 'yes'));

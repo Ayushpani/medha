@@ -186,4 +186,7 @@ export default {
   r_maybe_save: 'Kya yeh baat yaad rakhun?',
   keep_btn: 'Haan, yaad rakho',
   no_btn: 'Nahi',
+  r_pay_by_number: '{name} ka number copy kar diya. UPI app kholiye, mobile number se bhejein chuniye, number paste karke {amount} rupaye daaliye. Naam mila kar hi PIN daaliye.',
+  r_contacts_denied: 'Contacts dekhne ki anumati nahi mili.',
+  r_contacts_added: 'Phone se {n} log jod diye.',
 };
