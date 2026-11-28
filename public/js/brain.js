@@ -26,9 +26,56 @@ const DEVA = {
   'अगले': 'agle', 'हफ़्ते': 'hafte', 'हफ्ते': 'hafte', 'पिन': 'pin', 'ओटीपी': 'otp', 'पासवर्ड': 'password',
 };
 
+// Devanagari to Roman Hinglish, letter by letter, for words not in the list above. Android's own recognizer writes
+// Hindi in Devanagari, and every rule here is written in Roman letters, so "यूट्यूब पर भजन लगाओ" must still read as
+// "youtube par bhajan lagao". Approximate on purpose: good enough to match words, never shown to the person.
+const DV_CONS = {
+  'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n',
+  'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+  'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh',
+  'ष': 'sh', 'स': 's', 'ह': 'h', 'ळ': 'l',
+};
+const DV_NUKTA = { 'क': 'q', 'ख': 'kh', 'ग': 'g', 'ज': 'z', 'ड': 'd', 'ढ': 'rh', 'फ': 'f' };
+const DV_VOWEL = { 'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऋ': 'ri', 'ऑ': 'o', 'ऍ': 'e' };
+const DV_MATRA = { 'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ृ': 'ri', 'ॉ': 'o', 'ॅ': 'e' };
+const DV_APPS = [
+  [/^yutyub$|^yutub$/, 'youtube'], [/^maips?$|^mep$/, 'maps'], [/^v?h?atsa?e?p$|^vhatsaip$/, 'whatsapp'],
+  [/^peti?e?m$/, 'paytm'], [/^fonpe$|^fonpai$/, 'phonepe'], [/^kemist$/, 'chemist'], [/^tivi$/, 'tv'],
+];
+
+export function romanize(word) {
+  const chars = Array.from(String(word || ''));
+  let out = '';
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    if (DV_CONS[c]) {
+      let base = DV_CONS[c];
+      if (chars[i + 1] === '़') { base = DV_NUKTA[c] || base; i++; }
+      const next = chars[i + 1];
+      if (next && DV_MATRA[next]) { out += base + DV_MATRA[next]; i++; }
+      else if (next === '्') { out += base; i++; }
+      else {
+        // The inherent "a" is dropped at the end of a word ("भजन" is "bhajan", not "bhajana").
+        const atEnd = i + 1 >= chars.length || !/[ऀ-ॿ]/.test(next);
+        out += base + (atEnd ? '' : 'a');
+      }
+    } else if (DV_VOWEL[c]) out += DV_VOWEL[c];
+    else if (c === 'ं' || c === 'ँ') out += 'n';
+    else if (c === 'ः') out += 'h';
+    else if (c === '़' || c === '्') { /* handled with the consonant */ }
+    else out += c;
+  }
+  // Long vowels are written short in everyday Roman Hindi ("vaalaa" is "vala"); then a few app names.
+  const r = out.replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/oo/g, 'u');
+  for (const [re, to] of DV_APPS) if (re.test(r)) return to;
+  return r;
+}
+
 export function norm(text) {
   const pre = String(text || '').split(/\s+/).map((w) => DEVA[w.replace(/[।,.?!]/g, '')] || w).join(' ');
+  // Known words first (here and in the medicine parser's list), then every other Devanagari word letter by letter.
   return normalise(pre)
+    .split(' ').map((w) => (/[ऀ-ॿ]/.test(w) ? romanize(w) : w)).join(' ')
     .replace(/\bkal\b/g, 'kal')
     .replace(/[?!]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -472,17 +519,21 @@ export function deviceCommand(raw, n = norm(raw), now = new Date()) {
     return { instant: false, action: { type: 'alarm', time, label: null } };
   }
   // "Sabse paas wala chemist batao", "nazdeek hospital kahan hai", "mandir ka rasta": places outside, so Maps.
-  const PLACE = /\b(chemist|medical|dawai ki dukaan|pharmacy|hospital|aspatal|clinic|atm|bank|mandir|masjid|gurudwara|church|petrol pump|police|thana|market|bazaar|bazar|post office|dhaba|restaurant|bus stand|railway station|station|metro|park|kirana|dukaan|dukan)\b/;
-  const NEAR = /\b(paas|pass|nazdeek|najdik|nearby|near|aas ?paas|kareeb|rasta|raasta|direction|kaise jaun|kaise jaye|le chalo)\b/;
-  const ASK_PLACE = /\b(batao|bata do|bataiye|dikhao|dikhaiye|kahan|kaha|kidhar|le chalo|dhundo|dhoondo|khojo|search|rasta|raasta|direction|kaise)\b/;
+  const PLACE = /\b(chemist|medical|dawai ki dukaan|pharmacy|hospital|aspatal|clinic|atm|bank|mandir|masjid|gurudwara|church|petrol pump|police|thana|market|bazaar|bazar|post office|dhaba|restaurant|bus stand|railway station|station|metro|park|kirana|dukaan|dukan|aspatal|haspatal|davakhana|dawakhana)\b/;
+  const NEAR = /\b(paas|pass|pas|nazdeek|nazdik|nazadik|najdik|nearby|near|aas ?paas|as ?pas|kareeb|karib|rasta|raasta|direction|kaise jaun|kaise jaye|kaise jau|le chalo)\b/;
+  const ASK_PLACE = /\b(batao|bata do|bataiye|batayen|dhundho|dikhao|dikhaiye|kahan|kaha|kidhar|le chalo|dhundo|dhoondo|khojo|search|rasta|raasta|direction|kaise)\b/;
   // "Chaabi chemist ke paas wali dukaan mein di hai" is a memory, not a search.
   if (PLACE.test(n) && NEAR.test(n) && ASK_PLACE.test(n) && !/\b(rakh|rakha|rakhi|rakhe|di hai|diya|diye)\b/.test(n)) {
-    const place = (n.match(PLACE) || [])[0];
+    const said = (n.match(PLACE) || [])[0];
+    const place = { aspatal: 'hospital', haspatal: 'hospital', davakhana: 'chemist', dawakhana: 'chemist', 'dawai ki dukaan': 'chemist', dukaan: 'shop', dukan: 'shop', thana: 'police station' }[said] || said;
     const directions = /\b(rasta|raasta|direction|kaise jaun|kaise jaye|le chalo)\b/.test(n);
     return { instant: true, action: { type: 'maps', query: place + (directions ? '' : ' near me'), directions } };
   }
   const play = n.match(/^(?:youtube (?:pe|par|mein) )?(.+?) (?:lagao|laga do|chalao|chala do|bajao|baja do|sunao|suna do|play karo|play)$/);
-  if (play && /\b(bhajan|gaana|gana|gaane|song|music|kirtan|aarti|katha|news|khabar|youtube)\b/.test(n)) return { instant: true, action: { type: 'play', query: play[1].replace(/\b(youtube|pe|par)\b/g, '').trim() } };
+  if (play && /\b(bhajan|gaana|gana|gaane|gane|song|songs|music|kirtan|aarti|arti|katha|chalisa|path|paath|satsang|ghazal|news|khabar|samachar|youtube|video)\b/.test(n)) return { instant: true, action: { type: 'play', query: play[1].replace(/\b(youtube|pe|par)\b/g, '').trim() } };
+  // Weather and news: the answer is on the web, not in memory.
+  if (/\b(mausam|weather|barish|baarish|tapman|temperature)\b/.test(n) && !/\b(yaad|rakh|note)\b/.test(n)) return { instant: true, action: { type: 'open_app', app: 'weather' } };
+  if (/\b(khabar|khabren|samachar|news)\b/.test(n) && /\b(sunao|batao|dikhao|kya hai|aaj ki|taza|tazaa)\b/.test(n)) return { instant: true, action: { type: 'play', query: 'aaj ki taaza khabar' } };
   const open = n.match(/^(.+?) (?:kholo|khol do|kholiye|open karo|open kar do|open|chalu karo)$/);
   if (open) return { instant: false, action: { type: 'open_app', app: open[1].trim() } };
   return null;
@@ -539,19 +590,30 @@ export function classify(text, ctx = {}) {
 
   const meds = parseMedicines(raw);
   const pointing = /(^|\s)(ye|yeh|is|this|ise|isko)\s+(do|ek|teen|char|aadhi|goli|wali|wala|\d)/.test(n) && meds.some((m) => m.slots.length || m.clock.length || m.dose);
-  if (meds.length && (MED_WORD.test(n) || meds.every((m) => m.name) || pointing)) {
+  // A name alone is not a medicine ("gas ka cylinder"): it also needs a medicine word, a dose or a time of day.
+  const dosed = meds.every((m) => m.name && (m.slots.length || m.clock.length || m.dose));
+  if (meds.length && (MED_WORD.test(n) || dosed || pointing)) {
     return { intent: 'medicine', drafts: meds };
   }
 
   const when = parseWhen(raw, now);
-  if ((when.hasDay || when.hasTime) && !when.past) {
+  // "Aaj bahut garmi hai" mentions a day but is not a plan: a reminder needs a clock time or something to do.
+  const plan = when.hasTime || /\b(aayega|aayegi|aayenge|aana|jaana|jana|jaenge|jayenge|karna|karni|karne|lena|leni|dena|deni|milna|milne|book|appointment|bill|uthna|uthana|uthaana|meeting|shaadi|janamdin|birthday|function|puja|pooja|yaad dila|remind|bharna|bharni|jama|nikalna|lana|lani|pahunchna|chalna)\b/.test(n);
+  if ((when.hasDay || when.hasTime) && !when.past && plan) {
     return { intent: 'event', title: raw, when };
   }
 
   if (raw.split(/\s+/).length >= 2) {
     const money = parseMoney(raw);
+    // Save only on a clear sign: "yaad rakhna" / "note karo", where something is kept, money, or what someone said.
+    // Anything else is asked about first, so idle talk does not fill the memory.
+    const told = /\b(yaad rakh|yaad rakhna|yaad rakho|yaad rahe|note kar|note karo|note kar lo|likh lo|likh lijiye|likh do|save kar|remember)\b/.test(n);
+    const kept = /\b(rakha|rakhi|rakhe|rakh diya|rakh di|rakh dee|pada|padi|pade|hai|hain)\b/.test(n)
+      && /\b(mein|me|par|pe|paas|upar|neeche|niche|andar|ke peeche|drawer|almirah|almari|alamari|box|dabba|bag|thaila|jeb)\b/.test(n);
+    const someoneSaid = /\b(ne kaha|ne bola|ne bataya|bol raha tha|bol rahi thi|keh raha tha|kah raha tha|said)\b/.test(n);
+    const sure = told || kept || Boolean(money) || someoneSaid || isPrivateText(raw);
     return {
-      intent: 'save',
+      intent: sure ? 'save' : 'maybe_save',
       text: raw,
       subject: money && money.person ? money.person : extractSubject(raw),
       kind: money ? 'money' : /\b(mein|me|par|pe|paas|upar|neeche|andar)\b/.test(n) ? 'place' : 'note',

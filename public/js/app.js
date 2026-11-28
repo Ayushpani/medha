@@ -415,6 +415,12 @@ async function handleText(text, meta = {}) {
 function executeLocal(r, text) {
   switch (r.intent) {
     case 'save': return saveMemory({ text: cleanMemoryText(text), subject: r.subject, kind: r.kind, money: r.money });
+    case 'maybe_save': {
+      // Not clearly something to keep: ask once instead of saving every sentence.
+      const keep = () => saveMemory({ text: cleanMemoryText(text), subject: r.subject, kind: r.kind, money: r.money });
+      convo.pending = { kind: 'confirm', action: { type: 'run', run: keep } };
+      return say(t('r_maybe_save'), { note: text, choices: [{ label: t('keep_btn'), primary: true, onClick: () => { convo.pending = null; keep(); } }, { label: t('no_btn'), onClick: () => { convo.pending = null; goHome(); } }], listen: true });
+    }
     case 'question': return answerQuestion(text);
     case 'medicine': return startMeds(r.drafts);
     case 'event': return createEvent(text, r.when.date);
@@ -486,8 +492,8 @@ async function executePlan(plan, text, local) {
   renderHome();
   if (savedMemory) {
     convo.pending = { kind: 'undo', id: savedMemory.id, subject: savedMemory.subject };
-    const line = replaced ? t('r_moved', { old: replaced, text: savedMemory.text }) : (plan.reply || t('r_saved', { text: savedMemory.text }));
-    return say(line, { note: t('undo_hint'), choices: undoChoices(), listen: true });
+    const line = replaced ? t('r_moved_short', { subject: savedMemory.subject }) : (plan.reply || t('r_saved_short'));
+    return say(line, { note: savedMemory.text, choices: undoChoices() });
   }
   if (savedEvent) {
     convo.pending = { kind: 'undo_event', id: savedEvent.id };
@@ -529,8 +535,9 @@ function saveMemory({ text, subject, kind, money }) {
   const { memory: m, old } = rememberFact({ text, subject, kind, person: money && money.person, amount: money && money.amount, direction: money && money.direction });
   convo.pending = { kind: 'undo', id: m.id, subject: m.subject };
   renderHome();
-  const line = old ? t('r_moved', { old, text: m.text }) : t('r_saved', { text: m.text });
-  return say(line, { note: t('undo_hint'), choices: undoChoices(), listen: true });
+  // Short when spoken; the full sentence is on screen. It is not a question, so the app does not listen again.
+  const line = old ? t('r_moved_short', { subject: m.subject }) : t('r_saved_short');
+  return say(line, { note: m.text, choices: undoChoices() });
 }
 
 // Opens the phone's own fingerprint / face sheet right after speaking, so nothing needs a tap.
@@ -1040,7 +1047,7 @@ async function confirmPending() {
     renderAll();
     return say(t('r_deleted'));
   }
-  if (a.type === 'pay_stage') return a.run();
+  if (a.type === 'pay_stage' || a.type === 'run') return a.run();
   if (a.type === 'call' && a.phone && await device.directCall(a.phone)) return say(t('r_calling'));
   if (a.href) {
     const keep = convo.lastChoices;
