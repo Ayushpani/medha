@@ -39,6 +39,9 @@ const convo = {
   fpBusy: false,      // the fingerprint sheet is open
 };
 
+// Browsers refuse vibration before the first tap; asking anyway only fills the console with warnings.
+const canVibrate = () => Boolean(navigator.vibrate) && (!navigator.userActivation || navigator.userActivation.hasBeenActive);
+
 // ---------- Words that mean yes / no / taken in every supported language ----------
 
 function intentOf(text) {
@@ -281,7 +284,7 @@ async function startListening({ answer = false, capture = null } = {}) {
   }
   turn.auto = answer;
   convo.turn = turn;
-  if (navigator.vibrate) navigator.vibrate(20);
+  if (canVibrate()) navigator.vibrate(20);
   if (convo.reminder) $('remSay').textContent = t('listening');
   if (capture) $('searchMic').classList.add('listening');
   const result = await turn.done;
@@ -289,7 +292,7 @@ async function startListening({ answer = false, capture = null } = {}) {
   if (convo.reminder) $('remSay').textContent = t('or_say', { x: convo.reminder.kind === 'dose' ? t('taken') : t('ok') });
   if (capture) { $('searchMic').classList.remove('listening'); if (result && result.text) capture(result.text); return; }
   if (!result) return;                       // cancelled
-  if (navigator.vibrate) navigator.vibrate(10);
+  if (canVibrate()) navigator.vibrate(10);
   if (result.error) return answer && !/^(wispr|stt)/.test(String(result.error)) ? quietStop() : voiceError(result.error);
   // Silence after the app's own question: stop quietly and leave the buttons; never nag.
   if (answer && !result.text) {
@@ -1406,7 +1409,7 @@ async function showReminder(item) {
   $('reminder').hidden = false;
   $('remPrimary').focus();
   if (document.hidden) notifyLocal(isDose ? t('rem_med') : t('rem_event'), reminderSpeech(item), isDose ? item.dose.key : 'e:' + item.event.id);
-  if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+  if (canVibrate()) navigator.vibrate([400, 200, 400, 200, 400]);
   await speak(reminderSpeech(item), { rate: state.settings.rate });
   // Hands-free: listen for "le li" / "baad mein" right away.
   if (convo.reminder === item && !convo.turn && handsFree()) startListening({ answer: true });
