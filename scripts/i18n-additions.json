@@ -1,0 +1,63 @@
+{
+  "q_time": {
+    "hi": "{name} कब-कब लेनी है? सुबह, दोपहर, शाम, रात, जितने भी समय हों, सब बोलिए।",
+    "hinglish": "{name} kab kab leni hai? Subah, dopahar, shaam, raat, jitne bhi samay hon, sab boliye.",
+    "en": "When should {name} be taken? Say every time: morning, afternoon, evening or night.",
+    "mr": "{name} कधी कधी घ्यायची? सकाळी, दुपारी, संध्याकाळी, रात्री, जितक्या वेळा असतील त्या सगळ्या सांगा.",
+    "bn": "{name} কখন কখন খেতে হবে? সকাল, দুপুর, সন্ধ্যা, রাত, যতবার আছে সব বলুন।",
+    "ta": "{name} எப்போதெல்லாம் சாப்பிட வேண்டும்? காலை, மதியம், மாலை, இரவு, எல்லா நேரங்களையும் சொல்லுங்கள்."
+  },
+  "q_duration": {
+    "hi": "{name} कितने दिन लेनी है? कोई भी गिनती बोलिए, जैसे 12 दिन, 2 हफ़्ते, एक महीना, या हमेशा।",
+    "hinglish": "{name} kitne din leni hai? Koi bhi ginti boliye, jaise 12 din, 2 hafte, ek mahina, ya hamesha.",
+    "en": "For how many days? Say any number, like 12 days, 2 weeks, one month, or always.",
+    "mr": "{name} किती दिवस घ्यायची? कोणताही आकडा सांगा, जसे 12 दिवस, 2 आठवडे, एक महिना, किंवा नेहमी.",
+    "bn": "{name} কত দিন খেতে হবে? যে কোনো সংখ্যা বলুন, যেমন 12 দিন, 2 সপ্তাহ, এক মাস, বা সবসময়।",
+    "ta": "{name} எத்தனை நாள்? எந்த எண்ணையும் சொல்லுங்கள், உதாரணம் 12 நாள், 2 வாரம், ஒரு மாதம், அல்லது எப்போதும்."
+  },
+  "q_split": {
+    "hi": "{n} गोली एक साथ लेनी हैं, या दिन में {n} बार?",
+    "hinglish": "{n} goli ek saath leni hain, ya din mein {n} baar?",
+    "en": "Take {n} together, or {n} times a day?",
+    "mr": "{n} गोळ्या एकदम घ्यायच्या, की दिवसातून {n} वेळा?",
+    "bn": "{n}টা বড়ি একসাথে, নাকি দিনে {n} বার?",
+    "ta": "{n} மாத்திரை ஒரே நேரத்தில், அல்லது ஒரு நாளில் {n} முறை?"
+  },
+  "split_together": { "hi": "एक साथ", "hinglish": "Ek saath", "en": "Together", "mr": "एकदम", "bn": "একসাথে", "ta": "ஒரே நேரத்தில்" },
+  "split_times": { "hi": "दिन में {n} बार", "hinglish": "Din mein {n} baar", "en": "{n} times a day", "mr": "दिवसातून {n} वेळा", "bn": "দিনে {n} বার", "ta": "நாளில் {n} முறை" },
+  "dur_number_ph": { "hi": "कितने दिन? जैसे 12", "hinglish": "Kitne din? Jaise 12", "en": "How many days? e.g. 12", "mr": "किती दिवस? जसे 12", "bn": "কত দিন? যেমন 12", "ta": "எத்தனை நாள்? உதா. 12" },
+  "answering": { "hi": "जवाब बोलिए, सुन रही हूँ", "hinglish": "Jawab boliye, sun rahi hoon", "en": "Say your answer, I am listening", "mr": "उत्तर बोला, मी ऐकते आहे", "bn": "উত্তর বলুন, শুনছি", "ta": "பதில் சொல்லுங்கள், கேட்கிறேன்" },
+  "tap_to_answer": { "hi": "जवाब देने के लिए बटन दबाइए", "hinglish": "Jawab dene ke liye button dabaiye", "en": "Tap the button to answer", "mr": "उत्तर देण्यासाठी बटण दाबा", "bn": "উত্তর দিতে বোতাম টিপুন", "ta": "பதில் சொல்ல பொத்தானை அழுத்துங்கள்" },
+  "doctor_title": { "hi": "डॉक्टर साहब, पूरा बोलिए", "hinglish": "Doctor sahab, poora boliye", "en": "Doctor, please say everything", "mr": "डॉक्टर, सगळे सांगा", "bn": "ডাক্তারবাবু, পুরোটা বলুন", "ta": "டாக்டர், முழுதாகச் சொல்லுங்கள்" },
+  "doctor_hint": {
+    "hi": "मैं बीच में नहीं बोलूँगी। 10 सेकंड चुप रहने पर या बटन दबाने पर समझूँगी।",
+    "hinglish": "Main beech mein nahi bolungi. 10 second chup rehne par ya button dabane par samjhungi.",
+    "en": "I will not interrupt. I finish after 10 seconds of silence, or when you tap the button.",
+    "mr": "मी मध्ये बोलणार नाही. 10 सेकंद शांत राहिल्यावर किंवा बटण दाबल्यावर समजून घेईन.",
+    "bn": "আমি মাঝখানে কথা বলব না। 10 সেকেন্ড চুপ থাকলে বা বোতাম টিপলে বুঝে নেব।",
+    "ta": "நான் இடையில் பேச மாட்டேன். 10 விநாடி அமைதிக்குப் பிறகு அல்லது பொத்தானை அழுத்தியதும் புரிந்துகொள்வேன்."
+  },
+  "doctor_heard": { "hi": "अब तक सुनी दवाइयाँ", "hinglish": "Ab tak suni dawaiyan", "en": "Medicines heard so far", "mr": "आतापर्यंत ऐकलेली औषधे", "bn": "এখন পর্যন্ত শোনা ওষুধ", "ta": "இதுவரை கேட்ட மருந்துகள்" },
+  "name_unknown": { "hi": "नाम नहीं आया", "hinglish": "Naam nahi aaya", "en": "No name yet", "mr": "नाव आले नाही", "bn": "নাম আসেনি", "ta": "பெயர் வரவில்லை" },
+  "r_moved": {
+    "hi": "पहले आपने बताया था: {old}। अब याद रखा: {text}",
+    "hinglish": "Pehle aapne bataya tha: {old}. Ab yaad rakha: {text}",
+    "en": "Earlier you said: {old}. Now I have: {text}",
+    "mr": "आधी तुम्ही सांगितले होते: {old}. आता लक्षात ठेवले: {text}",
+    "bn": "আগে বলেছিলেন: {old}। এখন মনে রাখলাম: {text}",
+    "ta": "முன்பு சொன்னது: {old}. இப்போது நினைவில்: {text}"
+  },
+  "r_made_private": { "hi": "ठीक है, इसे ताले में रख दिया।", "hinglish": "Theek hai, ise taale mein rakh diya.", "en": "Done, it is locked now.", "mr": "ठीक आहे, हे कुलपात ठेवले.", "bn": "ঠিক আছে, এটা তালায় রাখলাম।", "ta": "சரி, இதைப் பூட்டில் வைத்தேன்." },
+  "search_ph": { "hi": "ढूँढिए, जैसे चाबी", "hinglish": "Dhoondhiye, jaise chaabi", "en": "Search, e.g. key", "mr": "शोधा, जसे किल्ली", "bn": "খুঁজুন, যেমন চাবি", "ta": "தேடுங்கள், உதா. சாவி" },
+  "grp_places": { "hi": "चीज़ें कहाँ हैं", "hinglish": "Cheezein kahan hain", "en": "Where things are", "mr": "वस्तू कुठे आहेत", "bn": "জিনিস কোথায়", "ta": "பொருட்கள் எங்கே" },
+  "grp_money": { "hi": "पैसों का हिसाब", "hinglish": "Paise ka hisaab", "en": "Money", "mr": "पैशांचा हिशोब", "bn": "টাকার হিসাব", "ta": "பணக் கணக்கு" },
+  "grp_notes": { "hi": "बाकी बातें", "hinglish": "Baaki baatein", "en": "Other things", "mr": "इतर गोष्टी", "bn": "অন্যান্য কথা", "ta": "மற்றவை" },
+  "grp_private": { "hi": "ताले में", "hinglish": "Taale mein", "en": "Locked", "mr": "कुलपात", "bn": "তালায়", "ta": "பூட்டில்" },
+  "show_more": { "hi": "और दिखाएँ ({n})", "hinglish": "Aur dikhayein ({n})", "en": "Show more ({n})", "mr": "अजून दाखवा ({n})", "bn": "আরও দেখান ({n})", "ta": "மேலும் காட்டு ({n})" },
+  "no_results": { "hi": "कुछ नहीं मिला", "hinglish": "Kuch nahi mila", "en": "Nothing found", "mr": "काही सापडले नाही", "bn": "কিছু পাওয়া যায়নি", "ta": "எதுவும் கிடைக்கவில்லை" },
+  "earlier": { "hi": "पहले: {text}", "hinglish": "Pehle: {text}", "en": "Before: {text}", "mr": "आधी: {text}", "bn": "আগে: {text}", "ta": "முன்பு: {text}" },
+  "money_owe": { "hi": "{name} को ₹{amount} देने हैं", "hinglish": "{name} ko ₹{amount} dene hain", "en": "You owe {name} ₹{amount}", "mr": "{name} यांना ₹{amount} द्यायचे आहेत", "bn": "{name}-কে ₹{amount} দিতে হবে", "ta": "{name} அவர்களுக்கு ₹{amount} தர வேண்டும்" },
+  "money_owed": { "hi": "{name} से ₹{amount} लेने हैं", "hinglish": "{name} se ₹{amount} lene hain", "en": "{name} owes you ₹{amount}", "mr": "{name} यांच्याकडून ₹{amount} घ्यायचे आहेत", "bn": "{name}-এর থেকে ₹{amount} পাওয়া বাকি", "ta": "{name} அவர்களிடமிருந்து ₹{amount} வர வேண்டும்" },
+  "hands_free": { "hi": "सवाल के बाद अपने आप सुनें", "hinglish": "Sawaal ke baad apne aap sunein", "en": "Listen for the answer by itself after a question", "mr": "प्रश्नानंतर आपोआप ऐका", "bn": "প্রশ্নের পরে নিজে থেকেই শুনুক", "ta": "கேள்விக்குப் பிறகு தானாகக் கேள்" },
+  "lock_all": { "hi": "सारी यादें ताले में रखें", "hinglish": "Saari yaadein taale mein rakhein", "en": "Lock all memories", "mr": "सगळ्या आठवणी कुलपात ठेवा", "bn": "সব কথা তালায় রাখুন", "ta": "எல்லா நினைவுகளையும் பூட்டில் வை" }
+}
