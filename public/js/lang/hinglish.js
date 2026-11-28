@@ -150,4 +150,6 @@ export default {
   call_112_btn: '112 par phone',
   family_word: 'parivaar',
   r_calling: 'Phone laga rahi hoon.',
+  photo_of_btn: '{name} ki photo lein',
+  r_med_photo_hint: ' Patte ya sheeshi ki photo le lijiye, yaad dilate samay wahi dikhegi.',
 };

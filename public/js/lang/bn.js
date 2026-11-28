@@ -150,4 +150,6 @@ export default {
   call_112_btn: '112 এ ফোন',
   family_word: 'পরিবার',
   r_calling: 'ফোন করছি।',
+  photo_of_btn: '{name} এর ছবি তুলুন',
+  r_med_photo_hint: ' পাতা বা শিশির ছবি তুলে রাখুন, মনে করানোর সময় সেটাই দেখাবে।',
 };

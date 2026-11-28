@@ -150,4 +150,6 @@ export default {
   call_112_btn: 'Call 112',
   family_word: 'family',
   r_calling: 'Calling now.',
+  photo_of_btn: 'Photo of {name}',
+  r_med_photo_hint: ' Take a photo of the strip or bottle; the reminder will show it.',
 };

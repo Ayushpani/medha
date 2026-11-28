@@ -1220,7 +1220,11 @@ async function saveMeds() {
   requestNotificationsQuietly();
   const next = todayDoses().find((d) => d.status === 'pending') || tomorrowDoses()[0];
   const when = next ? t('r_next_reminder', { when: formatWhen(next.due), name: next.med.name }) : '';
-  return say((drafts.length === 1 ? t('r_med_saved_one') : t('r_meds_saved', { n: drafts.length })) + when);
+  // A photo of the strip or bottle is what the reminder shows, so offer it right away (one tap opens the camera).
+  const saved = state.meds.slice(-drafts.length).filter((m) => !getPhoto(m.id)).slice(0, 3);
+  const choices = saved.map((m) => ({ label: t('photo_of_btn', { name: m.name }), primary: true, onClick: () => takePhoto({ id: m.id }) }));
+  if (choices.length) choices.push({ label: t('ok'), onClick: goHome });
+  return say((drafts.length === 1 ? t('r_med_saved_one') : t('r_meds_saved', { n: drafts.length })) + when + (choices.length ? t('r_med_photo_hint') : ''), { choices });
 }
 
 // ---------- Today ----------

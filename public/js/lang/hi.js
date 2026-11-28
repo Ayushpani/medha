@@ -150,4 +150,6 @@ export default {
   call_112_btn: '112 पर फ़ोन',
   family_word: 'परिवार',
   r_calling: 'फ़ोन लगा रही हूँ।',
+  photo_of_btn: '{name} की फ़ोटो लें',
+  r_med_photo_hint: ' पत्ते या शीशी की फ़ोटो ले लीजिए, याद दिलाते समय वही दिखेगी।',
 };
