@@ -111,8 +111,47 @@ function goHome() {
   clearTimeout(convo.returnTimer);
   if (convo.turn) { convo.turn.cancel(); convo.turn = null; }
   stopSpeaking();
+  clearThread();
   renderHome();
   showScreen('home');
+}
+
+// ---------- The conversation thread ----------
+// One conversation stays on screen until its task is done: a correction ("nahi, galat hai") or an answer to a
+// question is added below what came before instead of starting a fresh screen. Going home ends it.
+// The current turn is Medha's last reply (large) with the person's words under it; both move up into the thread
+// when Medha replies again. So a question stays large while its answer is being said.
+function archiveTurn() {
+  const heard = $('heardText').textContent.trim();
+  const reply = $('replyText').textContent.trim();
+  const note = $('replyNote').textContent.trim();
+  const log = $('threadLog');
+  if (reply) log.appendChild(el('div', { class: 'bubble bot' }, [el('p', { class: 'reply', text: reply }), note ? el('p', { class: 'note', text: note }) : null]));
+  if (heard) log.appendChild(el('p', { class: 'bubble user', text: heard }));
+  while (log.children.length > 16) log.firstChild.remove();
+  $('heardText').textContent = '';
+  $('replyText').textContent = '';
+  $('replyNote').textContent = '';
+}
+
+function clearThread() {
+  $('threadLog').innerHTML = '';
+  $('heardText').textContent = '';
+  $('replyText').textContent = '';
+  $('replyNote').textContent = '';
+  setChoices([]);
+}
+
+function scrollThread() {
+  const th = $('thread');
+  requestAnimationFrame(() => th.scrollTo({ top: th.scrollHeight, behavior: 'smooth' }));
+}
+
+// Opening the talk screen from elsewhere starts a new conversation, unless one is waiting to be picked up again.
+function enterTalk() {
+  if (screenNow() === 'talk') return;
+  if (!convo.resume) clearThread();
+  showScreen('talk');
 }
 
 // Show and speak a reply. choices: backup buttons; note: small text under the reply.
@@ -126,13 +165,16 @@ async function say(text, { choices = [], note = '', heard, listen: expectAnswer 
   const spoken = speech || (convo.aiSpeech && convo.aiSpeech.text === text ? convo.aiSpeech.speech : null) || speechFor(text);
   text = String(text).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
   convo.lastReply = text;
-  if (screenNow() !== 'talk' && !convo.reminder) showScreen('talk');
+  convo.lastActive = Date.now();
+  if (!convo.reminder) enterTalk();
+  if ($('replyText').textContent || $('heardText').textContent) archiveTurn();
   if (heard != null) $('heardText').textContent = heard;
   $('replyText').textContent = text;
   $('replyText').classList.toggle('long', text.length > 110);
   $('replyNote').textContent = note;
   setChoices(choices);
   setTalk('reply');
+  scrollThread();
   pushHistory('assistant', text);
   const timing = convo.timing;
   convo.timing = null;
@@ -258,10 +300,12 @@ async function startListening({ answer = false, capture = null } = {}) {
   if (!useCloud() && !browserSpeechSupported) return answer ? quietStop() : voiceError('unsupported');
   const onTalk = !capture && !convo.reminder;
   if (onTalk) {
-    showScreen('talk');
-    $('heardText').textContent = '';
-    if (!answer) { $('replyText').textContent = ''; setChoices([]); }
+    enterTalk();
+    // The last reply moves up into the thread; the words being said appear under it.
+    if ($('heardText').textContent) archiveTurn();
+    if (!answer) setChoices([]);
     setTalk(answer ? 'answering' : 'listening');
+    scrollThread();
   }
   let turn;
   try {
@@ -271,7 +315,7 @@ async function startListening({ answer = false, capture = null } = {}) {
       waitMs: answer ? 6000 : 8000,
       onInterim: (txt) => {
         if (capture) { $('searchInput').value = txt; renderYaadein(); return; }
-        $('heardText').textContent = txt;
+        if (!convo.reminder) { $('heardText').textContent = txt; scrollThread(); }
       },
       onLevel: (level) => $('ring').style.setProperty('--level', level.toFixed(2)),
       languages: langInfo().wispr,
@@ -322,7 +366,7 @@ async function voiceError(code) {
 }
 
 async function handleHeard({ text, confidence, lang }) {
-  $('heardText').textContent = text;
+  if (!convo.reminder) $('heardText').textContent = text;
   if (!text) {
     convo.failures += 1;
     if (convo.failures >= 2) openTyping();
@@ -354,8 +398,14 @@ async function handleText(text, meta = {}) {
   if (!text) return;
   if (convo.turn && convo.turn.auto && !meta.fromVoice) stopAutoListen();   // typed while the app was listening
   clearTimeout(convo.returnTimer);
-  if (screenNow() !== 'talk' && !convo.reminder) showScreen('talk');
-  $('heardText').textContent = text;
+  convo.lastActive = Date.now();
+  if (!convo.reminder) {
+    enterTalk();
+    const shown = $('heardText').textContent.trim();
+    if (shown && shown !== text) archiveTurn();
+    $('heardText').textContent = text;
+    scrollThread();
+  }
   const intent = intentOf(text);
 
   if (intent === 'stop') { stopSpeaking(); setTalk('reply'); return; }
@@ -896,14 +946,80 @@ async function payByNumber(name, phone, amount) {
     const r = await device.openApp(a.app);
     if (!r.opened && r.href) openLink(r.href);
   };
-  convo.pending = null;
+  // Still listening for "galat hai": a wrong number is fixed here, not by starting again.
+  convo.pending = { kind: 'review', payee: { name, amount }, field: 'phone' };
   return say(t('r_pay_by_number', { name, amount }), {
     note: phone.replace(/(\d{5})(\d{5})/, '$1 $2') + ' · ₹' + amount,
     choices: [
       ...UPI_APPS.map((a) => ({ label: t('open_btn', { app: a.app }), primary: a.key === (state.settings.upiApp || 'gpay'), onClick: () => { state.settings.upiApp = a.key; save(); open(a); } })),
-      { label: t('scan_qr_btn'), onClick: () => takePhoto({ qr: { name, amount } }) },
+      { label: t('wrong_number_btn'), onClick: () => { convo.pending = null; fixPayee({ name, amount }, 'phone'); } },
     ],
   });
+}
+
+// What a person said or typed as the payee: a mobile number or a UPI ID.
+function parsePayee(text) {
+  const s = String(text || '').trim();
+  if (/^[a-z0-9._-]{2,}@[a-z]{2,}$/i.test(s)) return { upi: s.toLowerCase() };
+  const upi = brain.parseUpi(s.toLowerCase());
+  if (upi) return { upi };
+  const phone = brain.parsePhone(s);
+  return phone ? { phone } : null;
+}
+
+const WRONG = /(galat|wrong|incorrect|sahi nahi|theek nahi|badal|badlo|change|गलत|बदल|सही नहीं|चुकीचा|ভুল|தவறு)/i;
+
+// Asking who to pay. A mobile number comes first: it is what people know, and ten digits are heard far more
+// reliably than a UPI ID. A UPI ID or a shop's QR still work.
+function askPayee(a, again = false) {
+  convo.pending = { kind: 'need', field: 'payee', action: { type: 'upi', target: a.name, name: a.name, amount: a.amount } };
+  const given = (v) => { convo.pending = null; usePayee(a, v); };
+  const choices = [
+    { input: 'tel', placeholder: t('mobile_ph'), onSubmit: (v) => { const x = parsePayee(v); if (x) given(x); } },
+  ];
+  if (contactPickerSupported) {
+    choices.push({
+      label: t('pick_contact_btn'), onClick: async () => {
+        try { const [c] = await pickContacts(); if (c && c.phone) given({ phone: brain.parsePhone(c.phone) || c.phone }); } catch { /* cancelled */ }
+      },
+    });
+  }
+  choices.push({ input: 'text', placeholder: t('upi_id_ph'), onSubmit: (v) => { const x = parsePayee(v); if (x) given(x); } });
+  choices.push({ label: t('scan_qr_btn'), onClick: () => takePhoto({ qr: { name: a.name, amount: a.amount } }) });
+  return say(t(again ? 'r_payee_again' : 'r_need_payee', { name: a.name }), { choices, listen: true });
+}
+
+// Heard, not typed: read it back before it is saved, digit by digit, because one wrong digit pays someone else.
+function checkPayee(a, v) {
+  const shown = v.phone ? v.phone.replace(/(\d{5})(\d{5})/, '$1 $2') : v.upi;
+  const spoken = v.phone ? v.phone.split('').join(' ') : v.upi.replace('@', ' at the rate ').replace(/\./g, ' dot ');
+  convo.pending = { kind: 'confirm', action: { type: 'run', run: () => usePayee(a, v), onNo: () => askPayee(a, true), payee: a } };
+  return say(t('r_check_value', { value: shown }), {
+    speech: t('r_check_value', { value: spoken }),
+    note: a.name + ' · ₹' + a.amount,
+    choices: [
+      { label: t('yes_right_btn'), primary: true, onClick: () => { convo.pending = null; usePayee(a, v); } },
+      { label: t('wrong_btn'), onClick: () => { convo.pending = null; askPayee(a, true); } },
+    ],
+    listen: true,
+  });
+}
+
+// Save the confirmed number or UPI ID (replacing a wrong one) and carry on with the payment.
+// Whichever was given last is how this person is paid from now on.
+function usePayee(a, v) {
+  const p = savePersonFacts({ name: a.name, ...v });
+  p.payBy = v.upi ? 'upi' : 'phone';
+  save();
+  renderYaadein();
+  return doPay(p.name, a.amount, null, 'unknown_ok');
+}
+
+// "Galat hai": forget the wrong number or UPI ID for this person and ask for the right one.
+function fixPayee(a, field) {
+  const p = brain.findPerson(a.name, state.people);
+  if (p) { if (field === 'phone') p.phone = null; else p.upi = null; p.payBy = null; save(); renderYaadein(); }
+  return askPayee({ name: p ? p.name : a.name, amount: a.amount }, true);
 }
 
 // Scanning the payee's UPI QR once is the easy way; typing a UPI ID stays as a backup.
@@ -927,12 +1043,10 @@ async function doPay(target, amount, spoken, stage = 'start') {
   const name = person ? person.name : owed ? owed.person : displayName(target);
   const value = amount || (owed && owed.amount);
   if (!value) { convo.pending = { kind: 'need', field: 'amount', action: { type: 'upi', target } }; return say(t('r_need_amount'), { listen: true }); }
-  if (!person || !person.upi) {
-    convo.pending = { kind: 'need', field: 'upi', action: { type: 'upi', target, name, amount: value } };
-    // Most people pay each other by mobile number, not UPI ID: copy the number and open their UPI app.
-    if (person && person.phone) return payByNumber(name, person.phone, value);
-    return say(t('r_need_upi_qr', { name }), { listen: true, choices: qrChoices({ name, amount: value }) });
-  }
+  // Most people pay each other by mobile number: copy the number and open their UPI app.
+  // A UPI ID is used when that is how this person was last given.
+  if (person && person.phone && !(person.payBy === 'upi' && person.upi)) return payByNumber(name, person.phone, value);
+  if (!person || !person.upi) return askPayee({ name, amount: value });
   const known = Boolean(owed) || state.people.some((p) => p.id === person.id && p.createdAt < Date.now() - 60_000);
   const next = (s) => () => doPay(target, value, null, s);
   // Scam check: a payee the elder never mentioned before gets a caution first.
@@ -945,11 +1059,12 @@ async function doPay(target, amount, spoken, stage = 'start') {
     return say(t('r_upi_big', { amount: value }), { choices: yesNo(confirmPending, cancelPending), listen: true });
   }
   const href = upiLink({ vpa: person.upi, name, amount: value, note: 'Medha' });
-  convo.pending = { kind: 'confirm', action: { type: 'upi', href } };
+  convo.pending = { kind: 'confirm', action: { type: 'upi', href, payee: { name, amount: value }, field: 'upi' } };
   return say(spoken && stage === 'start' ? spoken : t('r_upi_confirm', { name, amount: value }), {
     note: (isPhone ? '' : t('r_open_upi_desktop') + ' ') + person.upi,
     choices: [
       { label: t('open_upi_btn') + ' · ₹' + value, href, style: 'go', onClick: () => { convo.pending = null; } },
+      { label: t('wrong_upi_btn'), onClick: () => { convo.pending = null; fixPayee({ name, amount: value }, 'upi'); } },
       { label: t('cancel'), onClick: cancelPending },
     ],
     listen: true,
@@ -958,9 +1073,10 @@ async function doPay(target, amount, spoken, stage = 'start') {
 
 function savePerson({ name, phone, upi, relation }) {
   const p = savePersonFacts({ name: name || relation, relation, phone, upi });
+  if (upi || phone) { p.payBy = upi ? 'upi' : 'phone'; save(); }
   renderYaadein();
   if (phone) return say(t('r_person_saved', { name: displayName(p.name), phone: phone.replace(/(\d{5})(\d{5})/, '$1 $2') }));
-  return say(t('r_upi_saved', { name: p.name }));
+  return say(t('r_upi_saved', { name: p.name }), { note: upi });
 }
 
 // After a spoken "haan" we try to open the app. Browsers usually allow opening the dialler or a UPI app
@@ -1117,7 +1233,28 @@ async function handlePending(text, intent) {
       if (intent === 'yes') { goHome(); return true; }
       return false;
     }
+    case 'review':
     case 'confirm': {
+      const pay = p.kind === 'review' ? p.payee : p.action && p.action.payee;
+      if (pay) {
+        // During a payment: a new number or UPI ID said straight away replaces the one shown;
+        // "galat hai" forgets the wrong one and asks again.
+        const v = parsePayee(text);
+        if (v) { convo.pending = null; await checkPayee({ name: pay.name, amount: pay.amount }, v); return true; }
+        const onNo = p.action && p.action.onNo;
+        if (WRONG.test(text) || (intent === 'no' && onNo)) {
+          convo.pending = null;
+          if (onNo) await onNo();
+          else await fixPayee(pay, p.kind === 'review' ? p.field : p.action.field);
+          return true;
+        }
+      }
+      if (p.kind === 'review') {
+        if (intent === 'no') { await cancelPending(); return true; }
+        if (intent === 'yes') { convo.pending = null; setTalk('reply'); return true; }
+        convo.pending = null;
+        return false;
+      }
       if (intent === 'yes') { await confirmPending(); return true; }
       if (intent === 'no') { await cancelPending(); return true; }
       convo.pending = null;
@@ -1171,14 +1308,9 @@ async function handleNeed(p, text) {
       return true;
     }
   }
-  if (p.field === 'upi') {
-    const upi = brain.parseUpi(text);
-    if (upi) {
-      convo.pending = null;
-      upsertPerson({ name: a.name, upi });
-      await doPay(a.name, a.amount);
-      return true;
-    }
+  if (p.field === 'upi' || p.field === 'payee') {
+    const v = parsePayee(text);
+    if (v) { convo.pending = null; await checkPayee({ name: a.name, amount: a.amount }, v); return true; }
   }
   if (p.field === 'amount') {
     const amount = brain.parseAmount(text);
@@ -1199,6 +1331,7 @@ async function handleNeed(p, text) {
   }
   // Not an answer: a long sentence is probably a new request.
   if (words > 4) { convo.pending = null; return false; }
+  if (p.field === 'payee') { await askPayee({ name: a.name, amount: a.amount }, true); return true; }
   const ask = { when: 'r_need_when', phone: 'r_need_phone', upi: 'r_need_upi', amount: 'r_need_amount' }[p.field] || 'r_not_understood';
   await say(t(ask, { name: a.name || '' }), { listen: true });
   return true;
@@ -1343,9 +1476,8 @@ async function saveMeds() {
   const next = todayDoses().find((d) => d.status === 'pending') || tomorrowDoses()[0];
   const when = next ? t('r_next_reminder', { when: formatWhen(next.due), name: next.med.name }) : '';
   // A photo of the strip or bottle is what the reminder shows, so offer it right away (one tap opens the camera).
-  const saved = state.meds.slice(-drafts.length).filter((m) => !getPhoto(m.id)).slice(0, 3);
-  const choices = saved.map((m) => ({ label: t('photo_of_btn', { name: m.name }), primary: true, onClick: () => takePhoto({ id: m.id }) }));
-  if (choices.length) choices.push({ label: t('ok'), onClick: goHome });
+  const saved = state.meds.slice(-drafts.length).filter((m) => !getPhoto(m.id));
+  const choices = photoChoices(saved.map((m) => m.id));
   return say((drafts.length === 1 ? t('r_med_saved_one') : t('r_meds_saved', { n: drafts.length })) + when + (choices.length ? t('r_med_photo_hint') : ''), { choices });
 }
 
@@ -1393,6 +1525,12 @@ function reminderSpeech(item) {
 
 async function showReminder(item) {
   if (convo.reminder) return;
+  // A conversation was going on: keep where it was, so it carries on after the reminder is answered.
+  if (screenNow() === 'talk' && (convo.pending || $('threadLog').children.length || $('replyText').textContent)) {
+    if (convo.turn) { convo.turn.cancel(); convo.turn = null; }
+    stopSpeaking();
+    convo.resume = { pending: convo.pending, reply: convo.lastReply, choices: convo.lastChoices, note: $('replyNote').textContent };
+  }
   convo.reminder = item;
   const isDose = item.kind === 'dose';
   $('remWhen').textContent = (isDose ? t('rem_med') : t('rem_event')) + ' · ' + formatTimeSpoken(isDose ? item.dose.due : new Date(item.event.at));
@@ -1426,28 +1564,42 @@ async function handleReminderReply(intent) {
   if (!item) return;
   if (item.kind === 'dose') {
     const name = item.dose.med.name;
-    if (intent === 'taken' || intent === 'yes') { setStatus(item.dose.key, 'taken'); closeReminder(); return say(t('r_taken', { name })); }
-    if (intent === 'snooze') { setStatus(item.dose.key, 'snoozed', { snoozeUntil: Date.now() + 15 * 60_000 }); closeReminder(); return say(t('r_snoozed')); }
+    if (intent === 'taken' || intent === 'yes') { setStatus(item.dose.key, 'taken'); closeReminder(); await say(t('r_taken', { name })); return resumeConvo(); }
+    if (intent === 'snooze') { setStatus(item.dose.key, 'snoozed', { snoozeUntil: Date.now() + 15 * 60_000 }); closeReminder(); await say(t('r_snoozed')); return resumeConvo(); }
     if (intent === 'skip' || intent === 'no') {
       setStatus(item.dose.key, 'skipped');
       state.alerts.push({ at: Date.now(), text: t('alert_skipped', { name, time: item.dose.time }) });
       save();
       closeReminder();
-      return say(t('r_skipped'));
+      await say(t('r_skipped'));
+      return resumeConvo();
     }
     await speak(t('or_say', { x: t('taken') + ' / ' + t('later') }), { rate: state.settings.rate });
     if (convo.reminder === item && !convo.turn && handsFree()) startListening({ answer: true });
     return;
   }
-  if (intent === 'snooze') { markEvent(item.event.id, { snoozeUntil: Date.now() + 15 * 60_000 }); closeReminder(); return say(t('r_snoozed')); }
+  if (intent === 'snooze') { markEvent(item.event.id, { snoozeUntil: Date.now() + 15 * 60_000 }); closeReminder(); await say(t('r_snoozed')); return resumeConvo(); }
   markEvent(item.event.id, { notified: true, done: Date.now() >= item.event.at });
   closeReminder();
-  return goHome();
+  return convo.resume ? resumeConvo() : goHome();
+}
+
+// Back to the conversation the reminder interrupted: the same question, the same buttons, still waiting for its answer.
+async function resumeConvo() {
+  const r = convo.resume;
+  convo.resume = null;
+  if (!r || !r.reply) return;
+  convo.pending = r.pending;
+  return say(t('r_resume') + ' ' + r.reply, { choices: r.choices || [], note: r.note, listen: Boolean(r.pending) });
 }
 
 function tick() {
   if (sweepMissed((d) => t('alert_missed', { name: d.med.name, time: d.time }))) renderAll();
   if (convo.reminder || convo.turn || convo.busy || !state.setup) return;
+  // Mid-conversation (a question waiting, or talking in the last minute and a half): the reminder waits its turn,
+  // for at most five minutes, instead of cutting in.
+  const idle = Date.now() - (convo.lastActive || 0);
+  if (screenNow() === 'talk' && (convo.pending || idle < 90_000) && idle < 5 * 60_000) return;
   const dose = todayDoses().find((d) => d.status === 'due');
   if (dose) return showReminder({ kind: 'dose', dose });
   const event = dueEvents()[0];
@@ -1508,6 +1660,16 @@ async function requestNotificationsQuietly() {
 let photoTarget = null;
 function takePhoto(target) { photoTarget = target; $('photoInput').click(); }
 
+// One button per medicine still without a photo, so after each photo the next one is a tap away.
+function photoChoices(batch) {
+  const left = batch.map((id) => state.meds.find((m) => m.id === id)).filter((m) => m && !getPhoto(m.id));
+  if (!left.length) return [];
+  return [
+    ...left.map((m, i) => ({ label: t('photo_of_btn', { name: m.name }), primary: i === 0, onClick: () => takePhoto({ id: m.id, batch }) })),
+    { label: t('photo_later_btn'), onClick: goHome },
+  ];
+}
+
 $('photoInput').addEventListener('change', async () => {
   const file = $('photoInput').files && $('photoInput').files[0];
   $('photoInput').value = '';
@@ -1521,7 +1683,9 @@ $('photoInput').addEventListener('change', async () => {
     if (!r) return say(t('r_qr_none'), { choices: qrChoices(q) });
     if (r.error) return say(t('r_qr_not_upi'), { choices: qrChoices(q) });
     const name = q.name || r.name || t('payee_word');
-    savePersonFacts({ name, upi: r.vpa });
+    const qp = savePersonFacts({ name, upi: r.vpa });
+    qp.payBy = 'upi';
+    save();
     convo.pending = null;
     return doPay(name, q.amount, null, 'unknown_ok');
   }
@@ -1537,7 +1701,18 @@ $('photoInput').addEventListener('change', async () => {
     await say(t('r_photo_named', { name }));
     return advanceMeds();
   }
-  if (photoTarget.id) { setPhoto(photoTarget.id, dataUrl); renderYaadein(); say(t('r_photo_saved')); }
+  if (photoTarget.id) {
+    const { id, batch } = photoTarget;
+    photoTarget = null;
+    setPhoto(id, dataUrl);
+    renderAll();
+    const next = photoChoices(batch || []);
+    if (next.length) {
+      const left = (batch || []).map((x) => state.meds.find((m) => m.id === x)).filter((m) => m && !getPhoto(m.id));
+      return say(t('r_photo_next', { name: left[0].name }), { choices: next });
+    }
+    return say(t('r_photo_saved'));
+  }
   photoTarget = null;
 });
 
@@ -1620,7 +1795,8 @@ function renderChips() {
   const lines = [t('ex_4'), place ? t('chip_where', { x: place.subject }) : t('ex_1'), t('ex_2'), t('chip_music')];
   for (const line of lines) {
     box.appendChild(el('li', {}, [el('button', { type: 'button', class: 'say-item', onclick: () => handleText(line) }, [
-      el('span', { class: 'say-quote', text: '“' + line + '”' }),
+      el('span', { class: 'say-icon', html: '<svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>' }),
+      el('span', { class: 'say-quote', text: line }),
       el('span', { class: 'say-go', html: '<svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>' }),
     ])]));
   }
