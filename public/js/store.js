@@ -171,7 +171,7 @@ export function markEvent(id, patch) {
 
 // Old finished events are dropped after a week.
 export function pruneEvents() {
-  const cutoff = Date.now() - 7 * 86_400_000;
+  const cutoff = Date.now() - 120 * 86_400_000;   // the calendar shows four months back
   const before = state.events.length;
   state.events = state.events.filter((e) => e.at > cutoff);
   if (state.events.length !== before) save();

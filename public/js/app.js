@@ -9,7 +9,7 @@ import * as brain from './brain.js';
 import { missingField, applyCorrection, nameFromAnswer, detectIntent, doseTimes, parseMedicines, normalise } from './parser.js';
 import {
   state, save, onChange, newId, addMemory, updateMemory, removeMemory, getMemory, upsertPerson, removePerson,
-  addEvent, removeEvent, upcomingEvents, dueEvents, markEvent, pruneEvents, todayDoses, tomorrowDoses, setStatus,
+  addEvent, removeEvent, upcomingEvents, dueEvents, markEvent, pruneEvents, todayDoses, tomorrowDoses, dosesOn, setStatus,
   sweepMissed, addMedicines, removeMedicine, resetAll, getPhoto, setPhoto, shrinkImage, daysLeft, isActive, pushHistory, dateKey,
 } from './store.js';
 import { listen, speak, stopSpeaking, setCloudVoice, prefetchVoice, setSpeechAppLang, browserSpeechSupported, micSupported, speechOutputSupported } from './voice.js';
@@ -465,7 +465,7 @@ async function executePlan(plan, text, local) {
         const at = new Date(a.at);
         if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() - 60_000) return createEvent(text, null);
         const remind = a.remind_at ? new Date(a.remind_at) : at;
-        savedEvent = addEvent({ title: a.title, at: at.getTime(), remindAt: Number.isNaN(remind.getTime()) ? at.getTime() : remind.getTime() });
+        savedEvent = addEventSynced({ title: a.title, at: at.getTime(), remindAt: Number.isNaN(remind.getTime()) ? at.getTime() : remind.getTime() });
         break;
       }
       case 'add_medicines':
@@ -759,7 +759,7 @@ function createEvent(text, date) {
   if (date.getTime() <= Date.now()) { convo.pending = { kind: 'need', field: 'when', action: { type: 'event', title } }; return say(t('r_event_past'), { listen: true }); }
   // A visit at 11 gets a reminder 30 minutes before; a wake-up call rings on time.
   const early = /\b(aayega|aayegi|aayenge|milna|appointment|doctor|jaana)\b/i.test(brain.norm(text)) && date.getHours() >= 9;
-  const e = addEvent({ title, at: date.getTime(), remindAt: early ? date.getTime() - 30 * 60_000 : date.getTime() });
+  const e = addEventSynced({ title, at: date.getTime(), remindAt: early ? date.getTime() - 30 * 60_000 : date.getTime() });
   convo.pending = { kind: 'undo_event', id: e.id };
   renderHome();
   return say(t('r_event_saved', { when: formatWhen(date), title }), { note: t('undo_hint'), choices: undoChoices(), listen: true });
@@ -963,7 +963,7 @@ async function doDevice(a, spoken) {
       const when = formatWhen(at);
       // Same-day or next-day alarms go to the phone's Clock app when Medha runs as the Android app.
       if (!a.date && await device.setAlarm({ hour, minute: minute || 0, label: a.label })) return say(spoken || t('r_alarm_clock', { when }));
-      const e = addEvent({ title: a.label || t('alarm_word'), at: at.getTime(), remindAt: at.getTime() });
+      const e = addEventSynced({ title: a.label || t('alarm_word'), at: at.getTime(), remindAt: at.getTime() });
       convo.pending = { kind: 'undo_event', id: e.id };
       renderHome();
       return say(spoken || t('r_alarm_set', { when }), { note: t('undo_hint'), choices: undoChoices(), listen: true });
@@ -1314,7 +1314,7 @@ async function saveMeds() {
 
 function todayItems() {
   const now = new Date();
-  const doses = todayDoses().map((d) => ({ at: d.due, title: d.med.name, sub: [describeDose(d.med.dose), describeFood(d.med.food)].filter(Boolean).join(', '), status: d.status, kind: 'dose' }));
+  const doses = todayDoses().map((d) => ({ at: d.due, title: d.med.name, sub: [describeDose(d.med.dose), describeFood(d.med.food)].filter(Boolean).join(', '), status: d.status, kind: 'dose', medId: d.med.id }));
   const events = upcomingEvents().filter((e) => dateKey(new Date(e.at)) === dateKey(now))
     .map((e) => ({ at: new Date(e.at), title: e.title, status: e.done ? 'taken' : '', kind: 'event' }));
   return [...doses, ...events].sort((a, b) => a.at - b.at);
@@ -1498,6 +1498,204 @@ $('photoInput').addEventListener('change', async () => {
   photoTarget = null;
 });
 
+// ---------- Home extras: summary line, week strip, tiles, suggestions ----------
+
+const CHECK_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const CAL_SVG = '<svg class="icon lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+
+const clock = (d) => String(d.getHours()) + ':' + String(d.getMinutes()).padStart(2, '0');
+
+// How a day went: every logged dose taken is "done", some taken is "part". Days without medicines count as done
+// when something was told to Medha that day.
+function dayState(d) {
+  const key = dateKey(d);
+  const log = Object.values(state.log[key] || {});
+  const taken = log.filter((e) => e.status === 'taken').length;
+  if (log.length) return taken === log.length ? 'done' : taken ? 'part' : '';
+  if (!state.meds.length && state.memories.some((m) => dateKey(new Date(m.createdAt)) === key)) return 'done';
+  return '';
+}
+
+function renderWeek() {
+  const strip = $('weekStrip');
+  strip.innerHTML = '';
+  const today = new Date();
+  const monday = new Date(today);
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const names = weekdayInitials();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const isToday = dateKey(d) === dateKey(today);
+    const past = d < today && !isToday;
+    const st = past || isToday ? dayState(d) : '';
+    strip.appendChild(el('li', { class: [st, isToday ? 'today' : ''].filter(Boolean).join(' ') }, [
+      el('span', { text: names[i] }),
+      el('span', { class: 'dot', html: st === 'done' ? CHECK_SVG : st === 'part' ? CHECK_SVG : '' }),
+    ]));
+  }
+}
+
+function weekdayInitials() {
+  const monday = new Date(2024, 0, 1);
+  const fmt = new Intl.DateTimeFormat(langInfo().locale, { weekday: 'short' });
+  return Array.from({ length: 7 }, (_, i) => { const d = new Date(monday); d.setDate(1 + i); return fmt.format(d).replace(/\.$/, '').slice(0, 3); });
+}
+
+function renderTiles(items) {
+  const box = $('todayTiles');
+  box.innerHTML = '';
+  for (const i of items.slice(0, 10)) {
+    const done = ['taken', 'skipped'].includes(i.status);
+    const photo = i.medId ? getPhoto(i.medId) : null;
+    const img = photo
+      ? el('div', { class: 'tile-img' }, [el('img', { src: photo, alt: '' })])
+      : el('div', { class: 'tile-img ' + (i.kind === 'dose' ? 'med' : 'event'), html: i.kind === 'dose' ? ICONS.pill : CAL_SVG });
+    const tile = el('button', { type: 'button', class: 'tile' + (done ? ' done' : ''), onclick: () => openCalendar(i.at) }, [
+      img,
+      el('div', { class: 'tile-body' }, [
+        el('div', { class: 'tile-time', text: clock(i.at) }),
+        el('div', { class: 'tile-title', text: i.title }),
+        STATUS_KEY[i.status] ? el('span', { class: 'row-status ' + i.status, text: t(STATUS_KEY[i.status]) }) : null,
+      ]),
+    ]);
+    box.appendChild(el('li', {}, [tile]));
+  }
+}
+
+function homeSummary(items) {
+  const left = items.filter((i) => !['taken', 'skipped'].includes(i.status) && i.at.getTime() > Date.now() - 30 * 60_000);
+  if (!items.length) return t('home_summary_empty');
+  if (!left.length) return t('home_summary_done');
+  return t('home_summary', { n: left.length, time: formatTimeSpoken(left[0].at), what: left[0].title });
+}
+
+function renderChips() {
+  const box = $('suggestChips');
+  box.innerHTML = '';
+  const place = state.memories.find((m) => !m.private && m.kind === 'place');
+  const lines = [
+    t('ex_4'),
+    place ? t('chip_where', { x: place.subject }) : t('ex_1'),
+    t('ex_2'),
+    t('chip_music'),
+    t('ex_3'),
+  ];
+  for (const line of lines) box.appendChild(el('button', { type: 'button', class: 'chip', text: line, onclick: () => handleText(line) }));
+}
+
+function addEventSynced(x) { const e = addEvent(x); syncEventToCalendar(e); return e; }
+
+// ---------- Tabs ----------
+
+function goTab(name) {
+  if (name === 'home') { goHome(); return; }
+  if (name === 'calendar') { openCalendar(); return; }
+  yaadeinTab = name === 'meds' ? 'meds' : 'memories';
+  document.body.dataset.yaadeinTab = yaadeinTab;
+  renderYaadein();
+  showScreen('yaadein');
+}
+
+// ---------- Calendar ----------
+
+const cal = { month: null, selected: null };
+
+function openCalendar(day) {
+  const d = day ? new Date(day) : new Date();
+  cal.month = new Date(d.getFullYear(), d.getMonth(), 1);
+  cal.selected = dateKey(d);
+  renderCalendar();
+  showScreen('calendar');
+}
+
+function itemsOn(d) {
+  const key = dateKey(d);
+  const doses = (state.meds.length ? dosesOn(new Date(key + 'T12:00:00')) : []).map((x) => ({
+    kind: 'med', at: x.due, title: x.med.name, sub: describeDose(x.med.dose), status: key < dateKey() && x.status === 'pending' ? '' : x.status,
+  }));
+  const events = state.events.filter((e) => dateKey(new Date(e.at)) === key).map((e) => ({ kind: 'ev', at: new Date(e.at), title: e.title, event: e }));
+  const told = state.memories.filter((m) => dateKey(new Date(m.createdAt)) === key).map((m) => ({
+    kind: 'mem', at: new Date(m.createdAt), title: m.private ? m.subject : m.text, sub: t('told_word'), locked: m.private,
+  }));
+  return { doses, events, told };
+}
+
+function renderCalendar() {
+  const m = cal.month;
+  $('calTitle').textContent = new Intl.DateTimeFormat(langInfo().locale + '-u-nu-latn', { month: 'long', year: 'numeric' }).format(m);
+  const grid = $('calGrid');
+  grid.innerHTML = '';
+  for (const n of weekdayInitials()) grid.appendChild(el('div', { class: 'cal-dow', text: n }));
+  const first = new Date(m);
+  const start = new Date(first);
+  start.setDate(1 - ((first.getDay() + 6) % 7));
+  const today = dateKey();
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    if (i >= 35 && d.getMonth() !== m.getMonth()) break;
+    const key = dateKey(d);
+    const { doses, events, told } = itemsOn(d);
+    const dots = [];
+    if (doses.length) dots.push(el('i'));
+    if (events.length) dots.push(el('i', { class: 'ev' }));
+    if (told.length) dots.push(el('i', { class: 'mem' }));
+    const cls = ['cal-day', d.getMonth() !== m.getMonth() ? 'out' : '', key === today ? 'today' : ''].filter(Boolean).join(' ');
+    grid.appendChild(el('button', {
+      type: 'button', class: cls, role: 'gridcell', 'aria-selected': String(key === cal.selected),
+      onclick: () => { cal.selected = key; renderCalendar(); },
+    }, [el('span', { text: String(d.getDate()) }), el('span', { class: 'cal-dots' }, dots)]));
+  }
+  renderCalendarDay();
+}
+
+function renderCalendarDay() {
+  const d = new Date(cal.selected + 'T12:00:00');
+  $('calDayTitle').textContent = formatDateLong(d);
+  const list = $('calDayList');
+  list.innerHTML = '';
+  const { doses, events, told } = itemsOn(d);
+  const all = [...events, ...doses, ...told].sort((a, b) => a.at - b.at);
+  if (!all.length) list.appendChild(el('li', { class: 'row-empty', text: t('cal_empty') }));
+  for (const i of all) {
+    const action = i.kind === 'ev' && i.at.getTime() > Date.now() ? calendarButton(i.event) : null;
+    list.appendChild(el('li', { class: 'row' }, [
+      el('span', { class: 'row-kind ' + i.kind }),
+      el('span', { class: 'row-time', text: i.kind === 'mem' ? '' : clock(i.at) }),
+      el('div', { class: 'row-main' }, [
+        el('div', { class: 'row-title' }, [i.title, i.locked ? el('span', { class: 'lock-mark', html: ICONS.lock }) : null]),
+        i.sub ? el('div', { class: 'row-sub', text: i.sub }) : null,
+        action,
+      ]),
+      STATUS_KEY[i.status] ? el('span', { class: 'row-status ' + i.status, text: t(STATUS_KEY[i.status]) }) : null,
+    ]));
+  }
+  $('calSyncNote').textContent = device.isNativeApp
+    ? (state.settings.phoneCalendar ? t('cal_sync_on') : t('cal_sync_off'))
+    : t('cal_sync_web');
+}
+
+// One event into Google Calendar: the phone's calendar in the Android app, a pre-filled Google Calendar page on the web.
+function calendarButton(e) {
+  if (e.calendarId) return el('span', { class: 'row-status taken', text: t('in_calendar') });
+  if (device.isNativeApp) {
+    return el('button', { type: 'button', class: 'btn cal-add', text: t('add_to_calendar'), onclick: async () => {
+      const r = await device.addToPhoneCalendar({ title: e.title, start: e.at, end: e.at + 30 * 60_000, notes: 'Medha' });
+      if (r && r.id) { e.calendarId = r.id; save(); renderCalendarDay(); say(t('r_cal_added')); } else say(t('r_cal_failed'));
+    } });
+  }
+  return el('a', { class: 'btn cal-add', href: device.googleCalendarLink({ title: e.title, start: e.at, notes: 'Medha' }), target: '_blank', rel: 'noopener', text: t('add_to_calendar') });
+}
+
+// Android app with phone-calendar sync on: every new event also goes into the phone's (Google) calendar.
+async function syncEventToCalendar(e) {
+  if (!device.isNativeApp || !state.settings.phoneCalendar || !e || e.calendarId) return;
+  const r = await device.addToPhoneCalendar({ title: e.title, start: e.at, end: e.at + 30 * 60_000, notes: 'Medha' });
+  if (r && r.id) { e.calendarId = r.id; save(); }
+}
+
 // ---------- Rendering ----------
 
 const STATUS_KEY = { taken: 'status_taken', due: 'status_due', missed: 'status_missed', skipped: 'status_skipped', snoozed: 'status_snoozed' };
@@ -1519,23 +1717,18 @@ function renderHome() {
   let items = todayItems();
   let label = t('today');
   if (!items.some((i) => !['taken', 'skipped'].includes(i.status)) && (state.meds.length || state.events.length) && now.getHours() >= 18) {
-    const tomorrow = tomorrowDoses().map((d) => ({ at: d.due, title: d.med.name, sub: describeFood(d.med.food), status: '' }));
-    const ev = upcomingEvents().filter((e) => dateKey(new Date(e.at)) === dateKey(new Date(now.getTime() + 86_400_000))).map((e) => ({ at: new Date(e.at), title: e.title, status: '' }));
+    const tomorrow = tomorrowDoses().map((d) => ({ at: d.due, title: d.med.name, sub: describeFood(d.med.food), status: '', kind: 'dose', medId: d.med.id }));
+    const ev = upcomingEvents().filter((e) => dateKey(new Date(e.at)) === dateKey(new Date(now.getTime() + 86_400_000))).map((e) => ({ at: new Date(e.at), title: e.title, status: '', kind: 'event' }));
     if (tomorrow.length || ev.length) { items = [...tomorrow, ...ev].sort((a, b) => a.at - b.at); label = t('tomorrow'); }
   }
   $('todayLabel').textContent = label;
+  $('homeSummary').textContent = homeSummary(items);
+  renderWeek();
+  renderTiles(items);
+  renderChips();
   const list = $('todayList');
   list.innerHTML = '';
   if (!items.length) list.appendChild(el('li', { class: 'row-empty', text: t('today_empty') }));
-  for (const i of items.slice(0, 6)) {
-    const done = ['taken', 'skipped'].includes(i.status);
-    list.appendChild(el('li', { class: 'row' + (done ? ' done' : '') }, [
-      el('span', { class: 'row-time', text: String(i.at.getHours()) + ':' + String(i.at.getMinutes()).padStart(2, '0') }),
-      el('div', { class: 'row-main' }, [el('div', { class: 'row-title', text: i.title }), i.sub ? el('div', { class: 'row-sub', text: i.sub }) : null]),
-      STATUS_KEY[i.status] ? el('span', { class: 'row-status ' + i.status, text: t(STATUS_KEY[i.status]) }) : null,
-    ]));
-  }
-  $('memCount').textContent = state.memories.length ? String(state.memories.length) : '';
   $('homeHint').textContent = homeHint();
 
   // One quiet card at most: a failed unlock to report, else the evening check-in.
@@ -1661,6 +1854,8 @@ async function renderSettings() {
   $('handsFreeInput').checked = state.settings.handsFree !== false;
   $('lockAllInput').checked = Boolean(state.settings.lockAll);
   $('guardAskInput').checked = state.settings.guardAsk !== false;
+  $('phoneCalInput').checked = Boolean(state.settings.phoneCalendar);
+  $('phoneCalRow').hidden = !device.isNativeApp;
   document.body.classList.toggle('large', state.settings.large);
   renderLangButtons($('setLangs'), (code) => { changeLang(code); });
 
@@ -1772,9 +1967,12 @@ function wire() {
 
   $('openSettings').addEventListener('click', () => { showScreen('settings'); renderSettings(); });
   $('settingsBack').addEventListener('click', goHome);
-  $('openYaadein').addEventListener('click', () => { renderYaadein(); showScreen('yaadein'); });
+  for (const tab of document.querySelectorAll('.tab[data-go]')) tab.addEventListener('click', () => goTab(tab.dataset.go));
+  $('openCalendarLink').addEventListener('click', () => openCalendar());
+  $('calPrev').addEventListener('click', () => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() - 1, 1); renderCalendar(); });
+  $('calNext').addEventListener('click', () => { cal.month = new Date(cal.month.getFullYear(), cal.month.getMonth() + 1, 1); renderCalendar(); });
   $('yaadeinBack').addEventListener('click', goHome);
-  for (const b of document.querySelectorAll('#segments button')) b.addEventListener('click', () => { yaadeinTab = b.dataset.tab; renderYaadein(); });
+  for (const b of document.querySelectorAll('#segments button')) b.addEventListener('click', () => { yaadeinTab = b.dataset.tab; document.body.dataset.yaadeinTab = yaadeinTab; renderYaadein(); showScreen('yaadein'); });
   $('importContacts').addEventListener('click', async () => {
     try { for (const c of await pickContacts()) upsertPerson({ name: c.name, phone: c.phone, relation: brain.relationOf(c.name) }); renderYaadein(); } catch { /* cancelled */ }
   });
@@ -1794,6 +1992,11 @@ function wire() {
   $('handsFreeInput').addEventListener('change', (e) => { state.settings.handsFree = e.target.checked; convo.autoMisses = 0; save(); });
   $('lockAllInput').addEventListener('change', (e) => { state.settings.lockAll = e.target.checked; save(); });
   $('guardAskInput').addEventListener('change', (e) => { state.settings.guardAsk = e.target.checked; save(); });
+  $('phoneCalInput').addEventListener('change', async (e) => {
+    state.settings.phoneCalendar = e.target.checked;
+    save();
+    if (e.target.checked) for (const ev of upcomingEvents()) await syncEventToCalendar(ev);
+  });
   $('searchInput').addEventListener('input', () => renderYaadein());
   $('searchMic').addEventListener('click', () => startListening({ capture: (text) => { $('searchInput').value = text; renderYaadein(); } }));
   $('lockBtn').addEventListener('click', async () => {

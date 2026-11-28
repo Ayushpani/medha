@@ -31,6 +31,15 @@ export function applyI18n() {
 let currentScreen = null;
 export function showScreen(name) {
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== 'screen-' + name;
+  // The bottom tabs show on the main screens; the current one is marked.
+  const bar = document.getElementById('tabbar');
+  const screen = document.getElementById('screen-' + name);
+  if (bar) {
+    bar.hidden = !(screen && screen.classList.contains('has-nav'));
+    const current = name === 'yaadein' ? (document.body.dataset.yaadeinTab === 'meds' ? 'meds' : 'memories') : name;
+    for (const tab of bar.querySelectorAll('.tab[data-go]')) tab.toggleAttribute('aria-current', tab.dataset.go === current);
+    for (const tab of bar.querySelectorAll('.tab[aria-current]')) tab.setAttribute('aria-current', 'page');
+  }
   if (currentScreen !== name) window.scrollTo(0, 0);
   currentScreen = name;
 }
