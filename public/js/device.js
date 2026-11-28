@@ -4,16 +4,31 @@
 // the web allows: links that open the right app, the camera's torch, and Medha's own reminders for alarms.
 
 const cap = typeof window !== 'undefined' ? window.Capacitor : null;
-export const isNativeApp = Boolean(cap && cap.isNativePlatform && cap.isNativePlatform());
-const plugin = isNativeApp && cap.Plugins ? cap.Plugins.MedhaDevice : null;
-export const hasNative = (method) => Boolean(plugin && typeof plugin[method] === 'function');
+// The APK serves the page from https://localhost with Capacitor's bridge injected.
+export const isNativeApp = Boolean(cap && typeof cap.nativePromise === 'function' && (!cap.isNativePlatform || cap.isNativePlatform()));
+
+// Capacitor 7 no longer fills Capacitor.Plugins for app plugins, so native methods are called through the bridge.
+export function nativeCall(method, options = {}, plugin = 'MedhaDevice') {
+  if (!isNativeApp) return Promise.reject(new Error('not_native'));
+  return cap.nativePromise(plugin, method, options);
+}
+export const hasNative = () => isNativeApp;
+
+// Native events (speech level and partial words while listening). Returns a function that removes the listener.
+export function onNative(eventName, fn, plugin = 'MedhaDevice') {
+  if (!isNativeApp || typeof cap.nativeCallback !== 'function') return () => {};
+  let id = null;
+  const r = cap.nativeCallback(plugin, 'addListener', { eventName }, (data) => fn(data));
+  Promise.resolve(r).then((v) => { id = v; });
+  return () => { if (id != null) cap.nativePromise(plugin, 'removeListener', { eventName, callbackId: id }).catch(() => {}); };
+}
 
 // ---------- Torch ----------
 
 let torchStream = null;
 
 export async function torch(on) {
-  if (hasNative('torch')) { await plugin.torch({ on }); return true; }
+  if (isNativeApp) { try { await nativeCall('torch', { on }); return true; } catch { return false; } }
   if (!on) {
     if (torchStream) torchStream.getTracks().forEach((tr) => tr.stop());
     torchStream = null;
@@ -40,21 +55,21 @@ export const torchIsOn = () => Boolean(torchStream);
 // Native: a real alarm in the phone's Clock app. Web: returns false, and the caller sets a Medha reminder instead.
 
 export async function setAlarm({ hour, minute, label }) {
-  if (!hasNative('setAlarm')) return false;
-  try { await plugin.setAlarm({ hour, minute, label: label || 'Medha' }); return true; } catch { return false; }
+  if (!isNativeApp) return false;
+  try { await nativeCall('setAlarm', { hour, minute, label: label || 'Medha' }); return true; } catch { return false; }
 }
 
 export async function setTimer({ seconds, label }) {
-  if (!hasNative('setTimer')) return false;
-  try { await plugin.setTimer({ seconds, label: label || 'Medha' }); return true; } catch { return false; }
+  if (!isNativeApp) return false;
+  try { await nativeCall('setTimer', { seconds, label: label || 'Medha' }); return true; } catch { return false; }
 }
 
 // ---------- Calls ----------
 
 // Native: dials straight away (after the elder's "haan"). Web: false, and the caller shows the dialer link.
 export async function directCall(phone) {
-  if (!hasNative('call')) return false;
-  try { await plugin.call({ number: '+91' + String(phone).replace(/\D/g, '').slice(-10) }); return true; } catch { return false; }
+  if (!isNativeApp) return false;
+  try { await nativeCall('call', { number: '+91' + String(phone).replace(/\D/g, '').slice(-10) }); return true; } catch { return false; }
 }
 
 // ---------- Opening apps ----------
@@ -83,8 +98,8 @@ function findWebApp(name) {
 
 // Returns { opened } when the native app launched it, or { href, label } for the caller to show as a button.
 export async function openApp(name) {
-  if (hasNative('openApp')) {
-    try { const r = await plugin.openApp({ name }); if (r && r.opened) return { opened: true, label: r.label || name }; } catch { /* not installed */ }
+  if (isNativeApp) {
+    try { const r = await nativeCall('openApp', { name }); if (r && r.opened) return { opened: true, label: r.label || name }; } catch { /* not installed */ }
   }
   const app = findWebApp(name);
   if (!app || !app.url) return { href: null, label: app ? app.label : name };
@@ -99,14 +114,14 @@ export const smsLink = (phone, body) => 'sms:' + (phone ? '+91' + String(phone).
 
 // Native: open a link outside the app (YouTube, Maps). Web: the caller shows it as a button.
 export async function openUrl(url) {
-  if (hasNative('openUrl')) { try { await plugin.openUrl({ url }); return true; } catch { return false; } }
+  if (isNativeApp) { try { await nativeCall('openUrl', { url }); return true; } catch { return false; } }
   return false;
 }
 
 // ---------- Battery and location ----------
 
 export async function battery() {
-  if (hasNative('battery')) { try { return await plugin.battery(); } catch { /* fall through */ } }
+  if (isNativeApp) { try { return await nativeCall('battery'); } catch { /* fall through */ } }
   if (!navigator.getBattery) return null;
   const b = await navigator.getBattery();
   return { level: Math.round(b.level * 100), charging: b.charging };
@@ -129,8 +144,8 @@ export const placeLink = (loc) => 'https://maps.google.com/?q=' + loc.lat.toFixe
 // Web Push does not reach an app's WebView, so the APK schedules the same reminders as phone notifications,
 // which ring even when Medha is closed. items: [{ id, at, title, body }] from the app's schedule.
 
-const notifier = isNativeApp && cap.Plugins ? cap.Plugins.LocalNotifications : null;
-export const nativeReminders = Boolean(notifier);
+const LN = 'LocalNotifications';
+export const nativeReminders = isNativeApp;
 let lastNative = '';
 
 function numericId(id) {
@@ -140,27 +155,68 @@ function numericId(id) {
 }
 
 export async function scheduleNative(items) {
-  if (!notifier) return false;
+  if (!isNativeApp) return false;
   const key = JSON.stringify(items);
   if (key === lastNative) return true;
   try {
-    const perm = await notifier.checkPermissions();
-    if (perm.display !== 'granted' && (await notifier.requestPermissions()).display !== 'granted') return false;
-    const pending = await notifier.getPending();
-    if (pending.notifications.length) await notifier.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+    const perm = await nativeCall('checkPermissions', {}, LN);
+    if (perm.display !== 'granted' && (await nativeCall('requestPermissions', {}, LN)).display !== 'granted') return false;
+    const pending = await nativeCall('getPending', {}, LN);
+    if (pending.notifications.length) await nativeCall('cancel', { notifications: pending.notifications.map((n) => ({ id: n.id })) }, LN);
     const future = items.filter((it) => it.at > Date.now() + 5000);
     if (future.length) {
-      await notifier.schedule({
+      await nativeCall('schedule', {
         notifications: future.map((it) => ({
           id: numericId(it.id), title: it.title, body: it.body,
-          schedule: { at: new Date(it.at), allowWhileIdle: true },
+          schedule: { at: new Date(it.at).toISOString(), allowWhileIdle: true },
           extra: { remind: it.id },
         })),
-      });
+      }, LN);
     }
     lastNative = key;
     return true;
   } catch {
     return false;
   }
+}
+
+// ---------- The phone's own speech and voice (Android app) ----------
+// Used when the server is unreachable or has no speech keys: Android's recognizer and text-to-speech.
+
+export async function nativeListen({ lang, onPartial, onLevel }) {
+  const offPartial = onPartial ? onNative('listenPartial', (d) => onPartial(d.text || '')) : () => {};
+  const offLevel = onLevel ? onNative('listenLevel', (d) => onLevel(d.level || 0)) : () => {};
+  try {
+    const r = await nativeCall('listen', { lang });
+    return { text: (r && r.text) || '', cancelled: Boolean(r && r.cancelled) };
+  } finally {
+    offPartial(); offLevel();
+  }
+}
+export const nativeStopListening = () => nativeCall('stopListening').catch(() => {});
+export const nativeCancelListening = () => nativeCall('cancelListening').catch(() => {});
+
+export async function nativeSpeak(text, { lang, rate } = {}) {
+  await nativeCall('speak', { text, lang, rate });
+}
+export const nativeStopSpeaking = () => nativeCall('stopSpeaking').catch(() => {});
+
+// ---------- Contacts and calendar (Android app) ----------
+
+export async function findContacts(name) {
+  if (!isNativeApp || !name) return [];
+  try { return (await nativeCall('findContacts', { name })).contacts || []; } catch { return []; }
+}
+
+// Adds the event to the phone's calendar (a Google account's calendar when there is one).
+export async function addToPhoneCalendar({ title, start, end, notes }) {
+  if (!isNativeApp) return null;
+  try { return await nativeCall('addCalendarEvent', { title, start, end, notes, remindBefore: 15 }); } catch { return null; }
+}
+
+// Web: a Google Calendar link with the event filled in (one tap to save).
+export function googleCalendarLink({ title, start, end, notes }) {
+  const fmt = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const params = new URLSearchParams({ action: 'TEMPLATE', text: title, dates: fmt(start) + '/' + fmt(end || start + 30 * 60000), details: notes || 'Medha' });
+  return 'https://calendar.google.com/calendar/render?' + params.toString();
 }

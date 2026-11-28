@@ -6,12 +6,15 @@
 // Long mode (the doctor dictating): never interrupts. Wispr transcribes each pause-separated piece in the
 // background while the doctor keeps talking, so the full text is ready moments after they stop.
 
+import { isNativeApp, nativeListen, nativeStopListening, nativeCancelListening, nativeSpeak, nativeStopSpeaking } from './device.js';
+
 export class VoiceError extends Error {
   constructor(code) { super(code); this.code = code; }
 }
 
 const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-export const browserSpeechSupported = Boolean(SR);
+// In the Android app, Android's own recognizer stands in for the browser's (a WebView has none).
+export const browserSpeechSupported = Boolean(SR) || isNativeApp;
 export const micSupported = typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 
 // ---------- Browser recognition ----------
@@ -78,6 +81,20 @@ function listenBrowser({ lang, long, maxMs, endSilenceMs, onInterim }) {
     done,
     stop: stopNow,
     cancel() { active = false; resolveDone = null; clearTimeout(limit); clearInterval(watch); try { rec.abort(); } catch { /* stopped */ } },
+  };
+}
+
+// ---------- Android's own recognizer (the APK without a speech service) ----------
+
+function listenNative({ lang, onInterim, onLevel }) {
+  let cancelled = false;
+  const done = nativeListen({ lang, onPartial: onInterim, onLevel })
+    .then((r) => (cancelled || r.cancelled ? null : { text: r.text, confidence: null, lang: null, engine: 'native', endedAt: Date.now() }))
+    .catch((e) => (cancelled ? null : { error: String(e && (e.code || e.message) || 'unknown').replace(/^.*?(mic_denied|network|unsupported).*$/, '$1') }));
+  return {
+    done,
+    stop() { nativeStopListening(); },
+    cancel() { cancelled = true; nativeCancelListening(); },
   };
 }
 
@@ -330,6 +347,7 @@ export async function listen({ engine, lang, long = false, waitMs = 7000, onInte
   const maxMs = long ? 4 * 60_000 : 30_000;
   const endSilenceMs = 10_000;
   if (engine === 'cloud') return listenWispr({ long, maxMs, endSilenceMs, waitMs, onLevel, onInterim, languages, dictionary, question, getToken });
+  if (isNativeApp && !SR) return listenNative({ lang, onInterim, onLevel });
   return listenBrowser({ lang, long, maxMs, endSilenceMs, onInterim });
 }
 
@@ -416,6 +434,8 @@ const audioCache = new Map();
 export function setCloudVoice(on) { cloudVoice = on; }
 
 function speakDevice(text, lang, rate) {
+  // The Android app speaks with Android's own text-to-speech; a WebView's speechSynthesis is often silent.
+  if (isNativeApp) return nativeSpeak(text, { lang, rate }).catch(() => {});
   return new Promise((resolve) => {
     if (!speechOutputSupported) return resolve();
     window.speechSynthesis.cancel();
@@ -519,4 +539,5 @@ export async function speak(text, { rate = 0.95, onStart = () => {}, speech = nu
 export function stopSpeaking() {
   if (currentAudio) { currentAudio.pause(); currentAudio = null; }
   if (speechOutputSupported) window.speechSynthesis.cancel();
+  if (isNativeApp) nativeStopSpeaking();
 }

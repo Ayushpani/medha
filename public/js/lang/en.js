@@ -154,4 +154,10 @@ export default {
   r_med_photo_hint: ' Take a photo of the strip or bottle; the reminder will show it.',
   r_session_ask: 'Your fingerprint first, then I will tell you.',
   guard_ask: 'Fingerprint before answering questions (lasts 15 minutes)',
+  r_need_upi_qr: 'Scan the UPI QR code of {name} once, and I will remember it.',
+  scan_qr_btn: 'Scan QR',
+  upi_id_ph: 'Or type the UPI ID',
+  r_qr_none: 'I could not find a QR code. Take the photo again, close up, with the whole code in view.',
+  r_qr_not_upi: 'This is not a UPI payment QR. Scan the QR used to receive money.',
+  payee_word: 'Shop',
 };

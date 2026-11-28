@@ -21,6 +21,7 @@ import {
 } from './push.js';
 import { askAgent } from './agent.js';
 import * as device from './device.js';
+import { readUpiQr } from './qr.js';
 import { $, el, applyI18n, showScreen, screenNow, ICONS, confirmButton } from './ui.js';
 
 let config = { stt: false, llm: false, tts: false, push: false, messages: {} };
@@ -469,7 +470,7 @@ async function executePlan(plan, text, local) {
       }
       case 'add_medicines':
         return startMeds(a.medicines.map((m) => ({ ...m, id: newId('m'), source: text })));
-      case 'save_person': upsertPerson(a); break;
+      case 'save_person': savePersonFacts(a); break;
       case 'call': return doCall(a.person, plan.reply);
       case 'whatsapp': return doWhatsApp(a.person, a.message, plan.reply);
       case 'upi': return doPay(a.person, a.amount, plan.reply);
@@ -689,6 +690,7 @@ function recallLine(ms, text) {
 
 function answerItem(item) {
   if (item.type === 'callperson') return doCall(item.ref.name);
+  if (item.type === 'contact') { savePersonFacts({ name: item.ref.name, phone: item.ref.phone }); return item.then(item.ref); }
   if (item.type === 'memory') return answerMemory(item.ref);
   if (item.type === 'event') return say(t('r_event_saved', { when: formatWhen(new Date(item.ref.at)), title: item.ref.title }));
   if (item.type === 'med') {
@@ -789,7 +791,31 @@ function numberChoices(name, relation, then) {
   return choices;
 }
 
-function doCall(target, spoken) {
+// The phone's contacts, searched by the name said. One match is saved to Medha's people and returned;
+// several matches ask which one ('asked'); none returns null.
+async function contactFor(target, then) {
+  if (!device.isNativeApp) return null;
+  const query = String(target || '').replace(/\b(ji|ko|ka|ki|ke|uncle|aunty|bhaiya|bhai|didi|sahab|saab)\b/gi, '').replace(/\s+/g, ' ').trim() || target;
+  const list = await device.findContacts(query);
+  if (!list.length) return null;
+  if (list.length === 1) return savePersonFacts({ name: list[0].name, phone: list[0].phone, relation: brain.relationOf(target) });
+  const options = list.slice(0, 4);
+  convo.pending = { kind: 'which', options: options.map((c) => ({ type: 'contact', ref: c, subject: c.name, text: c.name, then })) };
+  await say(t('r_which', { options: options.map((c) => c.name).join(' / ') }), {
+    choices: options.map((c) => ({ label: c.name + ' · ' + c.phone.replace(/(\d{5})(\d{5})/, '$1 $2'), onClick: () => { convo.pending = null; savePersonFacts({ name: c.name, phone: c.phone }); then(c); } })),
+    listen: true,
+  });
+  return 'asked';
+}
+
+// Saving a person updates the one already known by a similar name ("Sharma uncle" is "Sharma ji"), so a corrected
+// number or UPI ID replaces the old one instead of creating a second person.
+function savePersonFacts(a) {
+  const existing = a.name ? brain.findPerson(a.name, state.people) : null;
+  return upsertPerson({ ...a, name: existing ? existing.name : a.name });
+}
+
+async function doCall(target, spoken) {
   if (!target) { convo.pending = { kind: 'need', field: 'person', action: { type: 'call' } }; return say(t('r_need_person'), { listen: true }); }
   const ranked = brain.findPeople(target, state.people.filter((p) => p.phone));
   // Two saved people match equally ("Gupta ji": Ramesh and Suresh): ask which, never guess who to call.
@@ -801,7 +827,13 @@ function doCall(target, spoken) {
       listen: true,
     });
   }
-  const person = ranked.length ? ranked[0].person : brain.findPerson(target, state.people);
+  let person = ranked.length ? ranked[0].person : brain.findPerson(target, state.people);
+  // Not saved in Medha: look in the phone's own contacts (Android app).
+  if (!person || !person.phone) {
+    const found = await contactFor(target, (c) => doCall(c.name, null));
+    if (found === 'asked') return;
+    if (found) person = found;
+  }
   const name = displayName(person ? person.name : target);
   if (!person || !person.phone) {
     convo.pending = { kind: 'need', field: 'phone', action: { type: 'call', name, relation: brain.relationOf(target) } };
@@ -843,6 +875,14 @@ function owedTo(target) {
     .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
 }
 
+// Scanning the payee's UPI QR once is the easy way; typing a UPI ID stays as a backup.
+function qrChoices({ name, amount }) {
+  return [
+    { label: t('scan_qr_btn'), style: 'go', onClick: () => takePhoto({ qr: { name, amount } }) },
+    { input: 'text', placeholder: t('upi_id_ph'), onSubmit: (v) => handleText(v.includes('@') ? v : v + ' upi') },
+  ];
+}
+
 function doPay(target, amount, spoken, stage = 'start') {
   if (!target) { convo.pending = { kind: 'need', field: 'person', action: { type: 'upi', amount } }; return say(t('r_need_person'), { listen: true }); }
   const person = brain.findPerson(target, state.people);
@@ -852,10 +892,7 @@ function doPay(target, amount, spoken, stage = 'start') {
   if (!value) { convo.pending = { kind: 'need', field: 'amount', action: { type: 'upi', target } }; return say(t('r_need_amount'), { listen: true }); }
   if (!person || !person.upi) {
     convo.pending = { kind: 'need', field: 'upi', action: { type: 'upi', target, name, amount: value } };
-    return say(t('r_need_upi', { name }), {
-      listen: true,
-      choices: [{ input: 'text', placeholder: 'name@upi', onSubmit: (v) => handleText(v.includes('@') ? v : v + ' upi') }],
-    });
+    return say(t('r_need_upi_qr', { name }), { listen: true, choices: qrChoices({ name, amount: value }) });
   }
   const known = Boolean(owed) || state.people.some((p) => p.id === person.id && p.createdAt < Date.now() - 60_000);
   const next = (s) => () => doPay(target, value, null, s);
@@ -881,7 +918,7 @@ function doPay(target, amount, spoken, stage = 'start') {
 }
 
 function savePerson({ name, phone, upi, relation }) {
-  const p = upsertPerson({ name: name || relation, relation, phone, upi });
+  const p = savePersonFacts({ name: name || relation, relation, phone, upi });
   renderYaadein();
   if (phone) return say(t('r_person_saved', { name: displayName(p.name), phone: phone.replace(/(\d{5})(\d{5})/, '$1 $2') }));
   return say(t('r_upi_saved', { name: p.name }));
@@ -1432,6 +1469,19 @@ $('photoInput').addEventListener('change', async () => {
   const file = $('photoInput').files && $('photoInput').files[0];
   $('photoInput').value = '';
   if (!file || !photoTarget) return;
+  // A UPI QR photo: read the payee from it and carry on with the payment.
+  if (photoTarget.qr) {
+    const q = photoTarget.qr;
+    photoTarget = null;
+    let r = null;
+    try { r = await readUpiQr(file); } catch { r = null; }
+    if (!r) return say(t('r_qr_none'), { choices: qrChoices(q) });
+    if (r.error) return say(t('r_qr_not_upi'), { choices: qrChoices(q) });
+    const name = q.name || r.name || t('payee_word');
+    savePersonFacts({ name, upi: r.vpa });
+    convo.pending = null;
+    return doPay(name, q.amount, null, 'unknown_ok');
+  }
   let dataUrl;
   try { dataUrl = await shrinkImage(file); } catch { return say(t('r_not_understood')); }
   const p = convo.pending;

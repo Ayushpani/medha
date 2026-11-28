@@ -154,4 +154,10 @@ export default {
   r_med_photo_hint: ' Patte ya sheeshi ki photo le lijiye, yaad dilate samay wahi dikhegi.',
   r_session_ask: 'Pehle apna fingerprint dijiye, phir batati hoon.',
   guard_ask: 'Kuch poochne se pehle fingerprint (15 minute ke liye)',
+  r_need_upi_qr: '{name} ka UPI QR code ek baar scan kar lijiye, phir hamesha yaad rahega.',
+  scan_qr_btn: 'QR scan karein',
+  upi_id_ph: 'Ya UPI ID likhein',
+  r_qr_none: 'Photo mein QR code nahi mila. QR ko paas se, poora frame mein lekar dobara photo lijiye.',
+  r_qr_not_upi: 'Yeh UPI wala QR nahi hai. Dukaan ya vyakti ka paise lene wala QR scan kijiye.',
+  payee_word: 'Dukaan',
 };

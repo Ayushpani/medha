@@ -471,8 +471,18 @@ export function deviceCommand(raw, n = norm(raw), now = new Date()) {
     const time = when && when.hasTime ? String(when.date.getHours()).padStart(2, '0') + ':' + String(when.date.getMinutes()).padStart(2, '0') : null;
     return { instant: false, action: { type: 'alarm', time, label: null } };
   }
+  // "Sabse paas wala chemist batao", "nazdeek hospital kahan hai", "mandir ka rasta": places outside, so Maps.
+  const PLACE = /\b(chemist|medical|dawai ki dukaan|pharmacy|hospital|aspatal|clinic|atm|bank|mandir|masjid|gurudwara|church|petrol pump|police|thana|market|bazaar|bazar|post office|dhaba|restaurant|bus stand|railway station|station|metro|park|kirana|dukaan|dukan)\b/;
+  const NEAR = /\b(paas|pass|nazdeek|najdik|nearby|near|aas ?paas|kareeb|rasta|raasta|direction|kaise jaun|kaise jaye|le chalo)\b/;
+  const ASK_PLACE = /\b(batao|bata do|bataiye|dikhao|dikhaiye|kahan|kaha|kidhar|le chalo|dhundo|dhoondo|khojo|search|rasta|raasta|direction|kaise)\b/;
+  // "Chaabi chemist ke paas wali dukaan mein di hai" is a memory, not a search.
+  if (PLACE.test(n) && NEAR.test(n) && ASK_PLACE.test(n) && !/\b(rakh|rakha|rakhi|rakhe|di hai|diya|diye)\b/.test(n)) {
+    const place = (n.match(PLACE) || [])[0];
+    const directions = /\b(rasta|raasta|direction|kaise jaun|kaise jaye|le chalo)\b/.test(n);
+    return { instant: true, action: { type: 'maps', query: place + (directions ? '' : ' near me'), directions } };
+  }
   const play = n.match(/^(?:youtube (?:pe|par|mein) )?(.+?) (?:lagao|laga do|chalao|chala do|bajao|baja do|sunao|suna do|play karo|play)$/);
-  if (play && /\b(bhajan|gaana|gana|gaane|song|music|kirtan|aarti|katha|news|khabar|youtube)\b/.test(n)) return { instant: false, action: { type: 'play', query: play[1].replace(/\b(youtube|pe|par)\b/g, '').trim() } };
+  if (play && /\b(bhajan|gaana|gana|gaane|song|music|kirtan|aarti|katha|news|khabar|youtube)\b/.test(n)) return { instant: true, action: { type: 'play', query: play[1].replace(/\b(youtube|pe|par)\b/g, '').trim() } };
   const open = n.match(/^(.+?) (?:kholo|khol do|kholiye|open karo|open kar do|open|chalu karo)$/);
   if (open) return { instant: false, action: { type: 'open_app', app: open[1].trim() } };
   return null;

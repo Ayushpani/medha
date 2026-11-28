@@ -1,17 +1,31 @@
 package in.medha.app;
 
 import android.Manifest;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.net.Uri;
 import android.os.BatteryManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.AlarmClock;
+import android.provider.CalendarContract;
+import android.provider.ContactsContract;
 import android.provider.MediaStore;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -22,19 +36,55 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TimeZone;
 
 /**
- * Medha's hands on the phone: torch, Clock-app alarms and timers, direct calls, opening any installed app
- * by the name the person says, opening links in other apps, and the battery level.
- * Called from public/js/device.js as Capacitor.Plugins.MedhaDevice.
+ * Medha's hands on the phone. Called from public/js/device.js through Capacitor.nativePromise('MedhaDevice', ...).
+ * Torch, Clock-app alarms and timers, direct calls, opening apps by spoken name, links in other apps, battery,
+ * the phone's own speech recognition and voice (so the app talks without a server), contacts by name,
+ * and events in the phone's calendar (which syncs to Google Calendar).
  */
 @CapacitorPlugin(
     name = "MedhaDevice",
-    permissions = { @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE }) }
+    permissions = {
+        @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE }),
+        @Permission(alias = "mic", strings = { Manifest.permission.RECORD_AUDIO }),
+        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
+        @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR })
+    }
 )
 public class MedhaDevicePlugin extends Plugin {
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private final Map<String, PluginCall> speaking = new HashMap<>();
+    private SpeechRecognizer recognizer;
+    private PluginCall listenCall;
+
+    @Override
+    public void load() {
+        tts = new TextToSpeech(getContext(), status -> ttsReady = status == TextToSpeech.SUCCESS);
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String id) { }
+            @Override public void onDone(String id) { finishSpeaking(id); }
+            @Override public void onError(String id) { finishSpeaking(id); }
+        });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (tts != null) tts.shutdown();
+        main.post(() -> { if (recognizer != null) recognizer.destroy(); });
+    }
+
+    // ---------- Torch, alarms, timers ----------
 
     @PluginMethod
     public void torch(PluginCall call) {
@@ -76,6 +126,8 @@ public class MedhaDevicePlugin extends Plugin {
         start(call, i);
     }
 
+    // ---------- Calls ----------
+
     // Direct call, only after the person said "haan" in the app. Asks for the phone permission the first time.
     @PluginMethod
     public void call(PluginCall call) {
@@ -89,48 +141,92 @@ public class MedhaDevicePlugin extends Plugin {
     @PermissionCallback
     private void callAfterPermission(PluginCall call) {
         if (getPermissionState("phone") == PermissionState.GRANTED) placeCall(call);
-        else {
-            // No permission: open the dialer with the number instead.
-            Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + call.getString("number", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            start(call, dial);
-        }
+        else start(call, new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + call.getString("number", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private void placeCall(PluginCall call) {
-        Intent i = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + call.getString("number", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        start(call, i);
+        start(call, new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + call.getString("number", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
-    // Opens the installed app whose name best matches what was said ("YouTube", "paytm", "camera", "phone pe").
+    // ---------- Contacts ----------
+
+    // Contacts whose name matches what was said ("Sharma", "beti", "Ramesh bhaiya"). Asks for permission the first time.
+    @PluginMethod
+    public void findContacts(PluginCall call) {
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "contactsAfterPermission");
+            return;
+        }
+        queryContacts(call);
+    }
+
+    @PermissionCallback
+    private void contactsAfterPermission(PluginCall call) {
+        if (getPermissionState("contacts") == PermissionState.GRANTED) queryContacts(call);
+        else call.reject("permission_denied");
+    }
+
+    private void queryContacts(PluginCall call) {
+        String name = call.getString("name", "").trim();
+        JSArray list = new JSArray();
+        if (name.isEmpty()) { JSObject out = new JSObject(); out.put("contacts", list); call.resolve(out); return; }
+        Uri uri = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(name));
+        String[] cols = { ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER };
+        Map<String, String> seen = new LinkedHashMap<>();
+        try (Cursor c = getContext().getContentResolver().query(uri, cols, null, null, null)) {
+            while (c != null && c.moveToNext() && seen.size() < 8) {
+                String n = c.getString(0);
+                String digits = c.getString(1) == null ? "" : c.getString(1).replaceAll("\\D", "");
+                if (digits.length() >= 10) digits = digits.substring(digits.length() - 10); else continue;
+                if (!seen.containsValue(digits)) seen.put(n + "|" + digits, digits);
+            }
+        } catch (Exception e) {
+            call.reject("contacts_failed", e);
+            return;
+        }
+        for (Map.Entry<String, String> e : seen.entrySet()) {
+            JSObject o = new JSObject();
+            o.put("name", e.getKey().substring(0, e.getKey().lastIndexOf('|')));
+            o.put("phone", e.getValue());
+            list.put(o);
+        }
+        JSObject out = new JSObject();
+        out.put("contacts", list);
+        call.resolve(out);
+    }
+
+    // ---------- Opening apps and links ----------
+
     @PluginMethod
     public void openApp(PluginCall call) {
         String said = simplify(call.getString("name", ""));
         JSObject out = new JSObject();
         if (said.isEmpty()) { out.put("opened", false); call.resolve(out); return; }
         if (said.contains("camera") || said.contains("कैमरा")) {
-            Intent cam = new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try { getContext().startActivity(cam); out.put("opened", true); out.put("label", "Camera"); call.resolve(out); return; } catch (Exception ignored) { }
+            try {
+                getContext().startActivity(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                out.put("opened", true); out.put("label", "Camera"); call.resolve(out); return;
+            } catch (Exception ignored) { }
         }
         PackageManager pm = getContext().getPackageManager();
-        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> apps = pm.queryIntentActivities(launcher, 0);
+        List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
         ResolveInfo best = null;
         int bestScore = 0;
+        String compact = said.replace(" ", "");
         for (ResolveInfo ri : apps) {
             String label = simplify(String.valueOf(ri.loadLabel(pm)));
             String pkg = ri.activityInfo.packageName.toLowerCase(Locale.ROOT);
             int score = 0;
-            if (label.equals(said)) score = 100;
+            if (label.equals(said) || label.replace(" ", "").equals(compact)) score = 100;
             else if (label.startsWith(said) || said.startsWith(label)) score = 80;
             else if (label.contains(said) || said.contains(label)) score = 60;
-            else if (pkg.contains(said.replace(" ", ""))) score = 40;
+            else if (pkg.contains(compact)) score = 40;
             if (score > bestScore) { bestScore = score; best = ri; }
         }
         if (best == null) { out.put("opened", false); call.resolve(out); return; }
         Intent open = pm.getLaunchIntentForPackage(best.activityInfo.packageName);
         if (open == null) { out.put("opened", false); call.resolve(out); return; }
-        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(open);
+        getContext().startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         out.put("opened", true);
         out.put("label", String.valueOf(best.loadLabel(pm)));
         call.resolve(out);
@@ -138,8 +234,7 @@ public class MedhaDevicePlugin extends Plugin {
 
     @PluginMethod
     public void openUrl(PluginCall call) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        start(call, i);
+        start(call, new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     @PluginMethod
@@ -150,6 +245,184 @@ public class MedhaDevicePlugin extends Plugin {
         out.put("charging", bm.isCharging());
         call.resolve(out);
     }
+
+    // ---------- The phone's own voice ----------
+
+    @PluginMethod
+    public void speak(PluginCall call) {
+        if (tts == null || !ttsReady) { call.reject("tts_not_ready"); return; }
+        String text = call.getString("text", "");
+        Locale locale = Locale.forLanguageTag(call.getString("lang", "hi-IN"));
+        if (tts.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE) tts.setLanguage(locale);
+        else tts.setLanguage(new Locale("hi", "IN"));
+        Float rate = call.getFloat("rate", 0.95f);
+        tts.setSpeechRate(rate == null ? 0.95f : rate);
+        String id = "u" + System.nanoTime();
+        call.setKeepAlive(true);
+        speaking.put(id, call);
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
+    }
+
+    @PluginMethod
+    public void stopSpeaking(PluginCall call) {
+        if (tts != null) tts.stop();
+        for (String id : new ArrayList<>(speaking.keySet())) finishSpeaking(id);
+        call.resolve();
+    }
+
+    private void finishSpeaking(String id) {
+        PluginCall c = speaking.remove(id);
+        if (c != null) { c.resolve(); c.setKeepAlive(false); }
+    }
+
+    // ---------- The phone's own speech recognition ----------
+
+    @PluginMethod
+    public void listen(PluginCall call) {
+        if (getPermissionState("mic") != PermissionState.GRANTED) {
+            requestPermissionForAlias("mic", call, "listenAfterPermission");
+            return;
+        }
+        startListening(call);
+    }
+
+    @PermissionCallback
+    private void listenAfterPermission(PluginCall call) {
+        if (getPermissionState("mic") == PermissionState.GRANTED) startListening(call);
+        else call.reject("mic_denied");
+    }
+
+    private void startListening(PluginCall call) {
+        if (!SpeechRecognizer.isRecognitionAvailable(getContext())) { call.reject("unsupported"); return; }
+        main.post(() -> {
+            if (listenCall != null) { listenCall.reject("cancelled"); listenCall = null; }
+            if (recognizer != null) recognizer.destroy();
+            listenCall = call;
+            recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle b) { notifyListeners("listenState", state("ready")); }
+                @Override public void onBeginningOfSpeech() { notifyListeners("listenState", state("speaking")); }
+                @Override public void onRmsChanged(float db) {
+                    JSObject o = new JSObject(); o.put("level", Math.max(0, Math.min(1, (db + 2) / 12))); notifyListeners("listenLevel", o);
+                }
+                @Override public void onBufferReceived(byte[] buffer) { }
+                @Override public void onEndOfSpeech() { notifyListeners("listenState", state("thinking")); }
+                @Override public void onError(int error) {
+                    PluginCall c = listenCall; listenCall = null;
+                    if (c == null) return;
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        JSObject out = new JSObject(); out.put("text", ""); c.resolve(out);
+                    } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) c.reject("mic_denied");
+                    else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) c.reject("network");
+                    else c.reject("stt_" + error);
+                }
+                @Override public void onResults(Bundle results) {
+                    PluginCall c = listenCall; listenCall = null;
+                    if (c == null) return;
+                    ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    JSObject out = new JSObject();
+                    out.put("text", list != null && !list.isEmpty() ? list.get(0) : "");
+                    c.resolve(out);
+                }
+                @Override public void onPartialResults(Bundle partial) {
+                    ArrayList<String> list = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (list != null && !list.isEmpty()) { JSObject o = new JSObject(); o.put("text", list.get(0)); notifyListeners("listenPartial", o); }
+                }
+                @Override public void onEvent(int type, Bundle params) { }
+            });
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, call.getString("lang", "hi-IN"))
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            recognizer.startListening(i);
+        });
+    }
+
+    @PluginMethod
+    public void stopListening(PluginCall call) {
+        main.post(() -> { if (recognizer != null) recognizer.stopListening(); });
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void cancelListening(PluginCall call) {
+        main.post(() -> {
+            if (recognizer != null) recognizer.cancel();
+            if (listenCall != null) { JSObject out = new JSObject(); out.put("text", ""); out.put("cancelled", true); listenCall.resolve(out); listenCall = null; }
+        });
+        call.resolve();
+    }
+
+    private static JSObject state(String s) { JSObject o = new JSObject(); o.put("state", s); return o; }
+
+    // ---------- Calendar (the phone's calendar, which syncs to Google Calendar) ----------
+
+    @PluginMethod
+    public void addCalendarEvent(PluginCall call) {
+        if (getPermissionState("calendar") != PermissionState.GRANTED) {
+            requestPermissionForAlias("calendar", call, "calendarAfterPermission");
+            return;
+        }
+        insertEvent(call);
+    }
+
+    @PermissionCallback
+    private void calendarAfterPermission(PluginCall call) {
+        if (getPermissionState("calendar") == PermissionState.GRANTED) insertEvent(call);
+        else call.reject("permission_denied");
+    }
+
+    private void insertEvent(PluginCall call) {
+        ContentResolver cr = getContext().getContentResolver();
+        long calId = -1;
+        String account = "";
+        String[] cols = { CalendarContract.Calendars._ID, CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.Calendars.IS_PRIMARY, CalendarContract.Calendars.ACCOUNT_NAME };
+        String sel = CalendarContract.Calendars.VISIBLE + "=1 AND " + CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL + ">=" + CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR;
+        try (Cursor c = cr.query(CalendarContract.Calendars.CONTENT_URI, cols, sel, null, null)) {
+            int bestScore = -1;
+            while (c != null && c.moveToNext()) {
+                int score = ("com.google".equals(c.getString(1)) ? 2 : 0) + (c.getInt(2) == 1 ? 1 : 0);
+                if (score > bestScore) { bestScore = score; calId = c.getLong(0); account = c.getString(3); }
+            }
+        } catch (Exception e) {
+            call.reject("calendar_failed", e);
+            return;
+        }
+        if (calId < 0) { call.reject("no_calendar"); return; }
+        Double startD = call.getDouble("start");
+        Double endD = call.getDouble("end");
+        long start = startD == null ? System.currentTimeMillis() : startD.longValue();
+        long end = endD == null ? start + 30 * 60 * 1000 : endD.longValue();
+        ContentValues v = new ContentValues();
+        v.put(CalendarContract.Events.CALENDAR_ID, calId);
+        v.put(CalendarContract.Events.TITLE, call.getString("title", "Medha"));
+        v.put(CalendarContract.Events.DESCRIPTION, call.getString("notes", "Medha"));
+        v.put(CalendarContract.Events.DTSTART, start);
+        v.put(CalendarContract.Events.DTEND, end);
+        v.put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().getID());
+        v.put(CalendarContract.Events.HAS_ALARM, 1);
+        try {
+            Uri uri = cr.insert(CalendarContract.Events.CONTENT_URI, v);
+            long eventId = uri == null ? -1 : Long.parseLong(uri.getLastPathSegment());
+            if (eventId > 0) {
+                ContentValues r = new ContentValues();
+                r.put(CalendarContract.Reminders.EVENT_ID, eventId);
+                r.put(CalendarContract.Reminders.MINUTES, call.getInt("remindBefore", 15));
+                r.put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT);
+                cr.insert(CalendarContract.Reminders.CONTENT_URI, r);
+            }
+            JSObject out = new JSObject();
+            out.put("id", eventId);
+            out.put("account", account);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("calendar_failed", e);
+        }
+    }
+
+    // ---------- Helpers ----------
 
     private void start(PluginCall call, Intent i) {
         try {
