@@ -93,6 +93,10 @@
         <intent>
             <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
         </intent>
+        <!-- Taking a medicine or QR photo: without this the camera app is invisible on Android 11+ and nothing opens -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
