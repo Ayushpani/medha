@@ -50,37 +50,33 @@
 
     <!-- Home -->
     <section class="screen has-nav" id="screen-home" hidden>
-      <header class="hero">
-        <div class="hero-top">
-          <p class="hero-date" id="homeDate"></p>
-          <button class="icon-btn ghost" id="openSettings" type="button" data-i18n-label="settings">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
-          </button>
+      <header class="appbar">
+        <div>
+          <p class="appbar-date" id="homeDate"></p>
+          <h1 id="homeGreet"></h1>
         </div>
-        <h1 id="homeGreet"></h1>
-        <p class="hero-sub" id="homeSummary"></p>
-        <ol class="week" id="weekStrip" aria-label="week"></ol>
+        <button class="avatar-btn" id="openSettings" type="button" data-i18n-label="settings">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+        </button>
       </header>
+      <p class="summary" id="homeSummary"></p>
+      <ol class="week" id="weekStrip" aria-label="week"></ol>
       <div class="banner" id="banner" role="status" hidden></div>
       <button class="card-note" id="noticeCard" type="button" hidden></button>
 
-      <section class="panel" aria-labelledby="todayLabel">
-        <div class="panel-head">
-          <h2 id="todayLabel"></h2>
-          <button class="text-btn" id="openCalendarLink" type="button"><span data-i18n="see_calendar"></span><svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-        </div>
-        <ul class="tiles" id="todayTiles"></ul>
-        <ul class="rows compact" id="todayList"></ul>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head"><h2 data-i18n="try_saying"></h2><button class="text-btn" id="typeBtnHome" type="button"><svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg><span data-i18n="type_instead"></span></button></div>
-        <div class="chips" id="suggestChips"></div>
-      </section>
-
-      <div class="home-foot">
-        <p class="hint" id="homeHint"></p>
+      <div class="section-head">
+        <h2 id="todayLabel"></h2>
+        <button class="text-btn" id="openCalendarLink" type="button"><span data-i18n="see_calendar"></span><svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
+      <ul class="schedule" id="todayTiles"></ul>
+      <ul class="rows compact" id="todayList"></ul>
+
+      <div class="section-head">
+        <h2 data-i18n="try_saying"></h2>
+        <button class="text-btn" id="typeBtnHome" type="button"><svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg><span data-i18n="type_instead"></span></button>
+      </div>
+      <ul class="say-list" id="suggestChips"></ul>
+      <p class="hint home-hint" id="homeHint"></p>
     </section>
 
     <!-- Calendar: reminders, visits, medicines and what was told, day by day -->

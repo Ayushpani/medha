@@ -368,3 +368,67 @@ a.btn { text-decoration: none; text-align: center; }
 
 /* The tab bar carries the speak button on list screens. */
 #micYaadein { display: none; }
+
+/* ---------- Flat layout: an app, not a mock-up. Lists and section labels instead of floating cards. ---------- */
+body { background: var(--bg); }
+.appbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.appbar-date { font-size: 0.85em; font-weight: 700; color: var(--accent); text-transform: none; }
+.appbar h1 { margin-top: 2px; font-size: 1.6em; letter-spacing: -0.01em; }
+.avatar-btn {
+  width: 48px; height: 48px; border-radius: 50%; border: none; flex: none;
+  background: var(--soft); color: var(--ink); display: flex; align-items: center; justify-content: center;
+}
+.summary { margin-top: 10px; font-size: 1.05em; line-height: 1.35; color: var(--ink); }
+
+/* Week: one quiet row, filled for days when every medicine was taken. */
+.week { margin: 16px 0 4px; padding: 10px 6px; border-radius: 16px; background: var(--soft); }
+.week li { font-size: 0.7em; }
+.week .dot { width: 30px; height: 30px; border: none; background: var(--surface); }
+.week li.today .dot { border: 2px solid var(--ink); }
+
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 24px 0 2px; }
+.section-head h2 { margin: 0; font-size: 0.82em; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.section-head .text-btn { min-height: 44px; color: var(--ink); font-size: 0.85em; }
+
+/* Today as a schedule list. */
+.schedule { list-style: none; margin: 0; padding: 0; }
+.schedule li + li .sched { border-top: 1px solid var(--line); }
+.sched {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 0; min-height: 68px;
+  border: none; background: none; text-align: left;
+}
+.sched.done { opacity: 0.55; }
+.sched-time { width: 48px; flex: none; font-weight: 800; font-size: 0.95em; font-variant-numeric: tabular-nums; }
+.thumb { width: 44px; height: 44px; border-radius: 10px; flex: none; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--soft); color: var(--muted); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb.med { background: var(--accent-soft); color: var(--accent); }
+.thumb.event { background: var(--sky); color: #3B5A73; }
+.thumb .icon { width: 24px; height: 24px; }
+.sched-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sched-title { font-size: 1.05em; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.sched-sub { font-size: 0.82em; color: var(--muted); margin-top: 2px; }
+.schedule:empty { display: none; }
+
+/* Things to say: plain rows. */
+.say-list { list-style: none; margin: 0; padding: 0; }
+.say-list li + li .say-item { border-top: 1px solid var(--line); }
+.say-item { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 10px; border: none; background: none; padding: 0; text-align: left; }
+.say-quote { flex: 1; font-size: 1em; font-weight: 600; }
+.say-go { color: var(--muted); display: flex; }
+.home-hint { margin: 18px auto 0; text-align: center; }
+
+/* Bottom bar: Material-style, with a pill behind the current tab. */
+.tabbar { background: var(--surface); border-top: 1px solid var(--line); backdrop-filter: none; }
+.tab .icon { padding: 4px 18px; width: 62px; height: 32px; border-radius: 16px; box-sizing: border-box; }
+.tab[aria-current="page"] .icon { background: var(--accent-soft); color: var(--accent); }
+.tab[aria-current="page"] { color: var(--ink); }
+.talk-orb { width: 64px; height: 64px; margin-top: -26px; border-radius: 22px; border: none; box-shadow: 0 4px 12px rgba(194, 65, 12, 0.28); }
+.talk-orb .icon { padding: 0; width: 30px; height: 30px; background: none !important; color: #fff !important; }
+
+/* Cards that remain (settings, reply) are outlined, not floating. */
+.panel, .reply-block { box-shadow: none; border: 1px solid var(--line); }
+.card { border-width: 1px; }
+.icon-btn.ghost { box-shadow: none; background: var(--soft); }
+.section-head h2 { flex: 1; min-width: 0; }
+.section-head .text-btn { white-space: nowrap; flex: none; }
+.home-hint { display: none; }

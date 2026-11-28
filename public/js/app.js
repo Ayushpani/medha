@@ -1583,24 +1583,22 @@ function weekdayInitials() {
   return Array.from({ length: 7 }, (_, i) => { const d = new Date(monday); d.setDate(1 + i); return fmt.format(d).replace(/\.$/, '').slice(0, 3); });
 }
 
+// Today as a schedule: time, a thumbnail (the medicine's photo when there is one), what, and its status.
 function renderTiles(items) {
   const box = $('todayTiles');
   box.innerHTML = '';
-  for (const i of items.slice(0, 10)) {
+  for (const i of items.slice(0, 8)) {
     const done = ['taken', 'skipped'].includes(i.status);
     const photo = i.medId ? getPhoto(i.medId) : null;
-    const img = photo
-      ? el('div', { class: 'tile-img' }, [el('img', { src: photo, alt: '' })])
-      : el('div', { class: 'tile-img ' + (i.kind === 'dose' ? 'med' : 'event'), html: i.kind === 'dose' ? ICONS.pill : CAL_SVG });
-    const tile = el('button', { type: 'button', class: 'tile' + (done ? ' done' : ''), onclick: () => openCalendar(i.at) }, [
-      img,
-      el('div', { class: 'tile-body' }, [
-        el('div', { class: 'tile-time', text: clock(i.at) }),
-        el('div', { class: 'tile-title', text: i.title }),
-        STATUS_KEY[i.status] ? el('span', { class: 'row-status ' + i.status, text: t(STATUS_KEY[i.status]) }) : null,
-      ]),
-    ]);
-    box.appendChild(el('li', {}, [tile]));
+    const thumb = photo
+      ? el('span', { class: 'thumb' }, [el('img', { src: photo, alt: '' })])
+      : el('span', { class: 'thumb ' + (i.kind === 'dose' ? 'med' : 'event'), html: i.kind === 'dose' ? ICONS.pill : CAL_SVG });
+    box.appendChild(el('li', {}, [el('button', { type: 'button', class: 'sched' + (done ? ' done' : ''), onclick: () => openCalendar(i.at) }, [
+      el('span', { class: 'sched-time', text: clock(i.at) }),
+      thumb,
+      el('span', { class: 'sched-main' }, [el('span', { class: 'sched-title', text: i.title }), i.sub ? el('span', { class: 'sched-sub', text: i.sub }) : null]),
+      STATUS_KEY[i.status] ? el('span', { class: 'row-status ' + i.status, text: t(STATUS_KEY[i.status]) }) : null,
+    ])]));
   }
 }
 
@@ -1611,20 +1609,21 @@ function homeSummary(items) {
   return t('home_summary', { n: left.length, time: formatTimeSpoken(left[0].at), what: left[0].title });
 }
 
+// Things to say, as plain rows: tapping one runs it exactly as if it was spoken.
 function renderChips() {
   const box = $('suggestChips');
   box.innerHTML = '';
   const place = state.memories.find((m) => !m.private && m.kind === 'place');
-  const lines = [
-    t('ex_4'),
-    place ? t('chip_where', { x: place.subject }) : t('ex_1'),
-    t('ex_2'),
-    t('chip_music'),
-    t('ex_3'),
-  ];
-  for (const line of lines) box.appendChild(el('button', { type: 'button', class: 'chip', text: line, onclick: () => handleText(line) }));
+  const lines = [t('ex_4'), place ? t('chip_where', { x: place.subject }) : t('ex_1'), t('ex_2'), t('chip_music')];
+  for (const line of lines) {
+    box.appendChild(el('li', {}, [el('button', { type: 'button', class: 'say-item', onclick: () => handleText(line) }, [
+      el('span', { class: 'say-quote', text: '“' + line + '”' }),
+      el('span', { class: 'say-go', html: '<svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>' }),
+    ])]));
+  }
 }
 
+// New events also go to the phone calendar when that setting is on (Android app).
 function addEventSynced(x) { const e = addEvent(x); syncEventToCalendar(e); return e; }
 
 // ---------- Tabs ----------
