@@ -1,4 +1,4 @@
-// Yaad Saarthi server.
+// Medha server.
 // The app starts and its full flow works with no keys. Each key switches on one upgrade:
 //   SARVAM_API_KEY / GROQ_API_KEY          speech to text (Sarvam first, Groq Whisper as backup; else the browser's recognition)
 //   GROQ_API_KEY / OPENROUTER_API_KEY / LLM_API_KEY   the thinking agent, with fallback between models (else the built-in engine)
@@ -261,7 +261,7 @@ app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.h
 await loadFamily();
 await initPush(DATA_DIR);
 app.listen(PORT, () => {
-  console.log(`Yaad Saarthi running on http://localhost:${PORT}`);
+  console.log(`Medha running on http://localhost:${PORT}`);
   console.log(sttConfigured ? 'Speech: ' + sttProviders.join(' -> ') : 'Speech: browser recognition (no speech-to-text key set)');
   console.log(llmConfigured ? 'Thinking: ' + llmProviders.map((p) => p.name).join(' -> ') : 'Thinking: built-in engine (no LLM key set)');
   console.log(ttsConfigured ? 'Voice: Sarvam' : 'Voice: phone voice (SARVAM_API_KEY not set)');

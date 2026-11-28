@@ -34,8 +34,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'Yaad Saarthi', body: event.data && event.data.text() }; }
-  event.waitUntil(self.registration.showNotification(data.title || 'Yaad Saarthi', {
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'Medha', body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Medha', {
     body: data.body || '',
     tag: data.tag || 'yaad',
     icon: '/icon.svg',

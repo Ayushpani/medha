@@ -9,7 +9,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.evaluateOnNewDocument(() => {
-  localStorage.setItem('yaad-saarthi-v2', JSON.stringify({ v: 2, setup: true, name: 'Kamla ji', appLang: 'hinglish', deviceId: 'testdevice12345678', familyCode: 'TEST22', settings: { rate: 1, large: false }, memories: [], people: [], events: [], meds: [], log: {}, alerts: [], lock: null, lockLog: [], history: [] }));
+  localStorage.setItem('medha-v1', JSON.stringify({ v: 2, setup: true, name: 'Kamla ji', appLang: 'hinglish', deviceId: 'testdevice12345678', familyCode: 'TEST22', settings: { rate: 1, large: false }, memories: [], people: [], events: [], meds: [], log: {}, alerts: [], lock: null, lockLog: [], history: [] }));
   if (window.speechSynthesis) window.speechSynthesis.speak = (u) => setTimeout(() => u.onend && u.onend(), 20);
 });
 await page.goto(BASE, { waitUntil: 'networkidle0' });
@@ -29,7 +29,7 @@ await type('Electrician agle hafte aayega');
 await type('Sharma ji ko paise bhej do');
 await type('BP ki goli subah aur ek goli raat ko');
 await type('Locker ki chaabi almirah mein hai');
-const st = await page.evaluate(() => JSON.parse(localStorage.getItem('yaad-saarthi-v2')));
+const st = await page.evaluate(() => JSON.parse(localStorage.getItem('medha-v1')));
 console.log('memories:', st.memories.map((m) => m.text || m.subject), 'events:', st.events.map((e) => e.title + ' @ ' + new Date(e.at).toString().slice(0, 21)));
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();

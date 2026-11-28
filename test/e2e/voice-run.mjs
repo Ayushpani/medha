@@ -52,7 +52,7 @@ await page.evaluateOnNewDocument(() => {
   if (window.speechSynthesis) window.speechSynthesis.speak = (u) => setTimeout(() => u.onend && u.onend(), 30);
 
   // 200 memories spread over the last year, including one from 200 days ago that must still be found.
-  if (!localStorage.getItem('yaad-saarthi-v2')) {
+  if (!localStorage.getItem('medha-v1')) {
     const day = 86_400_000;
     const now = Date.now();
     const things = ['chhata', 'tiffin', 'radio', 'torch', 'kainchi', 'sui dhaaga', 'diary', 'pen', 'chappal', 'shawl'];
@@ -65,7 +65,7 @@ await page.evaluateOnNewDocument(() => {
     }
     const old = now - 200 * day;
     memories.push({ id: 'passport', text: 'Passport purani file mein neeche wale drawer mein hai', subject: 'Passport', kind: 'place', private: false, createdAt: old, updatedAt: old });
-    localStorage.setItem('yaad-saarthi-v2', JSON.stringify({ v: 2, setup: true, name: 'Kamla ji', appLang: 'hinglish', deviceId: 'voicetest1234567890', familyCode: 'VOICE2', settings: { rate: 1, large: false }, memories, people: [], events: [], meds: [], log: {}, alerts: [], lock: null, lockLog: [], history: [] }));
+    localStorage.setItem('medha-v1', JSON.stringify({ v: 2, setup: true, name: 'Kamla ji', appLang: 'hinglish', deviceId: 'voicetest1234567890', familyCode: 'VOICE2', settings: { rate: 1, large: false }, memories, people: [], events: [], meds: [], log: {}, alerts: [], lock: null, lockLog: [], history: [] }));
   }
 });
 
@@ -94,7 +94,7 @@ await shot('v02-private-recall');
 console.log('--- medicine: "do goliyan" is ambiguous, answers by voice ---');
 await ask('BP ki do goliyan leni hai', ['din mein do baar', '12 din', 'haan'], 6000);
 await shot('v03-med-saved');
-const med = await page.evaluate(() => JSON.parse(localStorage.getItem('yaad-saarthi-v2')).meds.map((m) => ({ name: m.name, dose: m.dose, slots: m.slots, duration: m.duration })));
+const med = await page.evaluate(() => JSON.parse(localStorage.getItem('medha-v1')).meds.map((m) => ({ name: m.name, dose: m.dose, slots: m.slots, duration: m.duration })));
 console.log('  saved medicine:', JSON.stringify(med));
 
 console.log('--- several times of day by voice, any number of days ---');

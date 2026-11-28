@@ -1,8 +1,8 @@
-# Yaad Saarthi
+# Medha
 
 **A voice companion for older Indians that remembers what they tell it, reminds them at the right time, and prepares calls, payments and messages using what it already knows.**
 
-India has 149 million people over 60. Most own a smartphone and use almost none of it: in a HelpAge India study, 66% found digital tools too confusing and 51% avoided them for fear of pressing the wrong thing. They depend on their children for remembering medicines, finding the locker key, or paying the milkman. Yaad Saarthi needs one skill they already have: talking.
+India has 149 million people over 60. Most own a smartphone and use almost none of it: in a HelpAge India study, 66% found digital tools too confusing and 51% avoided them for fear of pressing the wrong thing. They depend on their children for remembering medicines, finding the locker key, or paying the milkman. Medha needs one skill they already have: talking.
 
 | Layer | They say | What happens |
 |---|---|---|

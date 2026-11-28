@@ -1,4 +1,4 @@
-// Yaad Saarthi: the conversation and the screens.
+// Medha: the conversation and the screens.
 // One loop: speak -> understood (agent or built-in engine) -> read back -> remembered / reminded / done.
 
 import {
@@ -839,7 +839,7 @@ function doPay(target, amount, spoken, stage = 'start') {
     convo.pending = { kind: 'confirm', action: { type: 'pay_stage', run: next('big_ok') } };
     return say(t('r_upi_big', { amount: value }), { choices: yesNo(confirmPending, cancelPending), listen: true });
   }
-  const href = upiLink({ vpa: person.upi, name, amount: value, note: 'Yaad Saarthi' });
+  const href = upiLink({ vpa: person.upi, name, amount: value, note: 'Medha' });
   convo.pending = { kind: 'confirm', action: { type: 'upi', href } };
   return say(spoken && stage === 'start' ? spoken : t('r_upi_confirm', { name, amount: value }), {
     note: (isPhone ? '' : t('r_open_upi_desktop') + ' ') + person.upi,

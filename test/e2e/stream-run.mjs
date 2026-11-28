@@ -34,8 +34,8 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.evaluateOnNewDocument(() => {
   if (window.speechSynthesis) window.speechSynthesis.speak = (u) => setTimeout(() => u.onend && u.onend(), 30);
-  if (!localStorage.getItem('yaad-saarthi-v2')) {
-    localStorage.setItem('yaad-saarthi-v2', JSON.stringify({ v: 2, setup: true, name: 'Kamla ji', appLang: 'hinglish', deviceId: 'streamtest123456789', familyCode: 'STRM22', settings: { rate: 1 }, memories: [], people: [], events: [], meds: [], log: {}, alerts: [], lock: null, lockLog: [], history: [] }));
+  if (!localStorage.getItem('medha-v1')) {
+    localStorage.setItem('medha-v1', JSON.stringify({ v: 2, setup: true, name: 'Kamla ji', appLang: 'hinglish', deviceId: 'streamtest123456789', familyCode: 'STRM22', settings: { rate: 1 }, memories: [], people: [], events: [], meds: [], log: {}, alerts: [], lock: null, lockLog: [], history: [] }));
   }
 });
 await page.goto(BASE, { waitUntil: 'networkidle0' });

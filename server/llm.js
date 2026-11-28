@@ -30,7 +30,7 @@ if (env('OPENROUTER_API_KEY')) {
     key: env('OPENROUTER_API_KEY'),
     models: list(env('OPENROUTER_MODELS',
       'google/gemini-2.5-flash,meta-llama/llama-3.3-70b-instruct:free,deepseek/deepseek-chat-v3-0324:free,mistralai/mistral-small-3.2-24b-instruct:free')),
-    headers: { 'HTTP-Referer': env('PUBLIC_URL', 'http://localhost:3000'), 'X-Title': 'Yaad Saarthi' },
+    headers: { 'HTTP-Referer': env('PUBLIC_URL', 'http://localhost:3000'), 'X-Title': 'Medha' },
   });
 }
 

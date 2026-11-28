@@ -5,7 +5,7 @@
 import { sarvamConfigured, sarvamFetch, toNativeScript } from './sarvam.js';
 
 const MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3';
-// Saarthi speaks as a woman ("sun rahi hoon"), so the default is a female bulbul:v3 voice.
+// Medha speaks as a woman ("sun rahi hoon"), so the default is a female bulbul:v3 voice.
 const SPEAKER = process.env.SARVAM_SPEAKER || 'priya';
 const URL = process.env.SARVAM_TTS_URL || 'https://api.sarvam.ai/text-to-speech';
 

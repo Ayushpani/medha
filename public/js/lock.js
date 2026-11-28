@@ -37,8 +37,8 @@ export async function setupLock(displayName) {
   const cred = await navigator.credentials.create({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
-      rp: { name: 'Yaad Saarthi' },
-      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'yaad-saarthi', displayName: displayName || 'Yaad Saarthi' },
+      rp: { name: 'Medha' },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'medha', displayName: displayName || 'Medha' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
       timeout: 60_000,

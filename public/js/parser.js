@@ -1,4 +1,4 @@
-// Yaad Saarthi: understanding spoken medicine instructions.
+// Medha: understanding spoken medicine instructions.
 // Works on Hinglish in Roman script and on Hindi in Devanagari, with no network and no API key.
 // The same module runs in the browser and in Node (for tests).
 

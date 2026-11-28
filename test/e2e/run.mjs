@@ -147,7 +147,7 @@ await shot('25-home-tamil');
 await type('chaabi kahan hai');
 await shot('26-private-recall-tamil');
 
-const code = await page.evaluate(() => JSON.parse(localStorage.getItem('yaad-saarthi-v2')).familyCode);
+const code = await page.evaluate(() => JSON.parse(localStorage.getItem('medha-v1')).familyCode);
 await sleep(1500);
 const fam = await browser.newPage();
 await fam.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true });

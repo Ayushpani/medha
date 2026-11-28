@@ -42,7 +42,7 @@ export async function initPush(dir) {
       await mkdir(dir, { recursive: true });
       await writeFile(path.join(dir, 'vapid.json'), JSON.stringify(keys));
     }
-    webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:yaad-saarthi@example.com', keys.publicKey, keys.privateKey);
+    webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:medha@example.com', keys.publicKey, keys.privateKey);
     publicKey = keys.publicKey;
     const saved = await loadJSON(path.join(dir, 'push.json'));
     if (saved) for (const [id, entry] of Object.entries(saved)) devices.set(id, entry);

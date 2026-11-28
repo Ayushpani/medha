@@ -68,8 +68,8 @@ async function groq({ audio, dictionary, appLang }) {
 }
 
 async function wispr({ audio, dictionary, language, question }) {
-  const context = { app: { name: 'Yaad Saarthi', type: 'other' }, dictionary_context: (dictionary || []).slice(0, 100) };
-  if (question) context.conversation = { id: 'yaad-saarthi', participants: [], messages: [{ role: 'assistant', content: String(question).slice(0, 300) }] };
+  const context = { app: { name: 'Medha', type: 'other' }, dictionary_context: (dictionary || []).slice(0, 100) };
+  if (question) context.conversation = { id: 'medha', participants: [], messages: [{ role: 'assistant', content: String(question).slice(0, 300) }] };
   const langs = Array.isArray(language) && language.length ? language : ['hi', 'en'];
   const res = await fetch(WISPR_URL, {
     method: 'POST',

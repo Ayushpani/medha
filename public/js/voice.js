@@ -207,8 +207,8 @@ async function listenWispr({ long, maxMs, endSilenceMs, waitMs, onLevel, onInter
   let pending16 = new Float32Array(0);
   let queued = [];
   if (!streamFailed) {
-    const start = { language: languages, context: { app: { name: 'Yaad Saarthi', type: 'other' }, dictionary_context: dictionary } };
-    if (question) start.context.conversation = { id: 'yaad-saarthi', participants: [], messages: [{ role: 'assistant', content: question.slice(0, 300) }] };
+    const start = { language: languages, context: { app: { name: 'Medha', type: 'other' }, dictionary_context: dictionary } };
+    if (question) start.context.conversation = { id: 'medha', participants: [], messages: [{ role: 'assistant', content: question.slice(0, 300) }] };
     openStream(getToken, start).then((s) => {
       if (!s) { streamFailed = true; return; }
       // The person already finished and the REST upload was used: this socket is not needed.

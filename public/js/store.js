@@ -5,7 +5,8 @@
 
 import { doseTimes } from './parser.js';
 
-const KEY = 'yaad-saarthi-v2';
+const KEY = 'medha-v1';
+const LEGACY_KEYS = ['yaad-saarthi-v2']; // the app's name before Medha
 const OLD_KEY = 'yaad-saarthi-v1';
 const MISSED_AFTER_MIN = 30;
 
@@ -46,7 +47,8 @@ function fresh() {
 
 function load() {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
+    let saved = JSON.parse(localStorage.getItem(KEY));
+    for (const k of LEGACY_KEYS) if (!saved) saved = JSON.parse(localStorage.getItem(k));
     if (saved && saved.deviceId) return { ...fresh(), ...saved, settings: { ...fresh().settings, ...saved.settings } };
     // Carry medicines over from the first prototype.
     const old = JSON.parse(localStorage.getItem(OLD_KEY));
