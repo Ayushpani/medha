@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FBFAF7">
+  <title>Parivaar · Yaad Saarthi</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700;800&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app">
+    <main class="screen">
+      <div class="home-head">
+        <div>
+          <p class="muted" id="updated"></p>
+          <h1 id="title"></h1>
+        </div>
+      </div>
+      <form class="card" id="codeForm" hidden>
+        <label class="field"><span id="codeLabel"></span><input id="codeInput" type="text" maxlength="6" autocomplete="off" style="text-transform:uppercase"></label>
+        <button class="btn primary slim" type="submit" id="codeOpen"></button>
+      </form>
+      <div class="banner" id="alert" role="alert" hidden></div>
+      <p class="label" id="dosesLabel"></p>
+      <ul class="rows" id="doses"></ul>
+      <p class="label" id="eventsLabel"></p>
+      <ul class="rows" id="events"></ul>
+      <div class="spacer"></div>
+      <p class="muted" id="privateNote" style="font-size:0.85em"></p>
+    </main>
+  </div>
+  <script type="module" src="/js/family.js"></script>
+</body>
+</html>

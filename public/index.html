@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FBFAF7">
+  <meta name="description" content="Yaad Saarthi: a voice companion that remembers what you tell it, reminds you on time, and prepares calls, payments and messages.">
+  <title>Yaad Saarthi</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700;800&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- First run: language, name, permissions -->
+    <section class="screen" id="screen-onboarding" hidden>
+      <div class="ob-step" id="ob-lang">
+        <h1 data-i18n="ob_lang_title"></h1>
+        <p class="muted" data-i18n="ob_lang_note"></p>
+        <div class="lang-grid" id="obLangs"></div>
+      </div>
+      <div class="ob-step" id="ob-name" hidden>
+        <h1 data-i18n="ob_name_title"></h1>
+        <label class="sr-only" for="obName" data-i18n="your_name"></label>
+        <input class="big-input" id="obName" type="text" autocomplete="name" maxlength="40" data-i18n-ph="ob_name_ph">
+        <div class="spacer"></div>
+        <button class="btn primary" id="obNameNext" type="button" data-i18n="next"></button>
+        <button class="btn plain" id="obNameSkip" type="button" data-i18n="skip"></button>
+      </div>
+      <div class="ob-step" id="ob-perm" hidden>
+        <h1 data-i18n="ob_perm_title"></h1>
+        <div class="perm-row">
+          <svg class="icon lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+          <p data-i18n="ob_perm_mic"></p>
+        </div>
+        <div class="perm-row">
+          <svg class="icon lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+          <p data-i18n="ob_perm_notif"></p>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn primary" id="obStart" type="button" data-i18n="ob_start"></button>
+      </div>
+    </section>
+
+    <!-- Home -->
+    <section class="screen" id="screen-home" hidden>
+      <header class="home-head">
+        <div>
+          <p class="muted" id="homeDate"></p>
+          <h1 id="homeGreet"></h1>
+        </div>
+        <button class="icon-btn" id="openSettings" type="button" data-i18n-label="settings">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5a6 6 0 0 1 12 0"/><circle cx="17.5" cy="9" r="2.4"/><path d="M16 14.3a4.6 4.6 0 0 1 5.5 4.7"/></svg>
+        </button>
+      </header>
+      <div class="banner" id="banner" role="status" hidden></div>
+      <button class="card-note" id="noticeCard" type="button" hidden></button>
+      <p class="label" id="todayLabel"></p>
+      <ul class="rows" id="todayList"></ul>
+      <button class="row-link" id="openYaadein" type="button">
+        <span data-i18n="my_memories"></span>
+        <span class="count" id="memCount"></span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <div class="spacer"></div>
+      <div class="mic-zone">
+        <button class="mic" id="micHome" type="button" data-i18n-label="speak">
+          <svg class="icon mic-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        </button>
+        <p class="mic-label" data-i18n="speak"></p>
+        <p class="hint" id="homeHint"></p>
+        <div class="quiet-row">
+          <button class="text-btn" id="typeBtnHome" type="button">
+            <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg>
+            <span data-i18n="type_instead"></span>
+          </button>
+          <button class="text-btn" id="doctorBtn" type="button">
+            <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v5a5 5 0 0 0 10 0V4M12 14v2a4 4 0 0 0 8 0v-2"/><circle cx="20" cy="12" r="2"/></svg>
+            <span data-i18n="doctor_mode"></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- One conversation turn: listening, thinking, reply -->
+    <section class="screen" id="screen-talk" data-state="listening" hidden>
+      <div class="top-row">
+        <button class="text-btn" id="talkBack" type="button">
+          <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          <span data-i18n="back"></span>
+        </button>
+      </div>
+      <div class="heard-block">
+        <p class="label" data-i18n="you_said"></p>
+        <p class="heard" id="heardText" aria-live="polite"></p>
+      </div>
+      <div class="doctor-block" id="doctorBlock">
+        <p class="who" data-i18n="doctor_title"></p>
+        <p class="note" data-i18n="doctor_hint"></p>
+        <p class="label" data-i18n="doctor_heard"></p>
+        <ul class="live-meds" id="liveMeds"></ul>
+      </div>
+      <div class="reply-block" id="replyBlock">
+        <p class="who" data-i18n="saarthi"></p>
+        <p class="reply" id="replyText" aria-live="polite"></p>
+        <p class="note" id="replyNote"></p>
+      </div>
+      <div class="spacer"></div>
+      <div class="choices" id="choices"></div>
+      <div class="mic-zone">
+        <div class="ring" id="ring">
+          <button class="mic" id="micTalk" type="button" data-i18n-label="speak">
+            <svg class="icon mic-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+            <svg class="icon wave-icon" viewBox="0 0 30 20" aria-hidden="true"><path d="M3 8v4M8 4v12M13 1v18M18 5v10M23 3v14M28 8v4"/></svg>
+            <svg class="icon dots-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>
+          </button>
+        </div>
+        <p class="mic-label" id="talkLabel"></p>
+        <p class="hint" id="talkHint"></p>
+        <button class="btn outline slim" id="stopBtn" type="button" data-i18n="stop"></button>
+      </div>
+    </section>
+
+    <!-- Everything remembered -->
+    <section class="screen" id="screen-yaadein" hidden>
+      <div class="top-row">
+        <button class="text-btn" id="yaadeinBack" type="button">
+          <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          <span data-i18n="back"></span>
+        </button>
+      </div>
+      <h1 data-i18n="my_memories"></h1>
+      <div class="search-row">
+        <label class="sr-only" for="searchInput" data-i18n="search_ph"></label>
+        <input id="searchInput" type="search" autocomplete="off" data-i18n-ph="search_ph">
+        <button class="icon-btn mic-mini" id="searchMic" type="button" data-i18n-label="speak"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+      </div>
+      <div class="segments" role="tablist" id="segments">
+        <button type="button" role="tab" data-tab="memories" data-i18n="tab_memories"></button>
+        <button type="button" role="tab" data-tab="meds" data-i18n="tab_meds"></button>
+        <button type="button" role="tab" data-tab="events" data-i18n="tab_events"></button>
+        <button type="button" role="tab" data-tab="people" data-i18n="tab_people"></button>
+      </div>
+      <ul class="rows list" id="yaadeinList"></ul>
+      <button class="btn outline slim" id="importContacts" type="button" data-i18n="import_contacts" hidden></button>
+      <div class="spacer"></div>
+      <button class="btn mic-pill" id="micYaadein" type="button">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        <span data-i18n="speak"></span>
+      </button>
+    </section>
+
+    <!-- Family and settings -->
+    <section class="screen" id="screen-settings" hidden>
+      <div class="top-row">
+        <button class="text-btn" id="settingsBack" type="button">
+          <svg class="icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          <span data-i18n="back"></span>
+        </button>
+      </div>
+      <h1 data-i18n="settings"></h1>
+
+      <div class="card">
+        <h2 data-i18n="family_title"></h2>
+        <p class="muted" data-i18n="family_desc"></p>
+        <div class="code-row"><span class="code" id="familyCode"></span><button class="btn primary slim" id="copyLink" type="button" data-i18n="copy_link"></button></div>
+        <a class="link" id="familyLink" target="_blank" rel="noopener" data-i18n="open_family"></a>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="app_language"></h2>
+        <p class="muted" data-i18n="lang_note"></p>
+        <div class="lang-grid small" id="setLangs"></div>
+      </div>
+
+      <div class="card">
+        <label class="field"><span data-i18n="your_name"></span><input id="nameInput" type="text" maxlength="40" autocomplete="name"></label>
+        <label class="field"><span data-i18n="voice_speed"></span><input id="rateInput" type="range" min="0.7" max="1.2" step="0.05"></label>
+        <label class="check"><input id="largeInput" type="checkbox"><span data-i18n="big_text"></span></label>
+        <label class="check"><input id="handsFreeInput" type="checkbox"><span data-i18n="hands_free"></span></label>
+        <label class="check"><input id="lockAllInput" type="checkbox"><span data-i18n="lock_all"></span></label>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="lock_title"></h2>
+        <p class="muted" data-i18n="lock_desc"></p>
+        <p class="status" id="lockStatus"></p>
+        <button class="btn outline slim" id="lockBtn" type="button" data-i18n="lock_setup"></button>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="notif_title"></h2>
+        <p class="muted" data-i18n="notif_desc"></p>
+        <p class="status" id="notifStatus"></p>
+        <button class="btn outline slim" id="notifBtn" type="button" data-i18n="notif_enable"></button>
+      </div>
+
+      <div class="card" id="installCard">
+        <h2 data-i18n="install_title"></h2>
+        <p class="muted" id="installDesc" data-i18n="install_desc"></p>
+        <button class="btn outline slim" id="installBtn" type="button" data-i18n="install_btn"></button>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="demo_title"></h2>
+        <button class="btn outline slim" id="demoReminder" type="button" data-i18n="demo_reminder"></button>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="engines_title"></h2>
+        <ul class="engine-list" id="engineList"></ul>
+      </div>
+
+      <div class="card danger">
+        <h2 data-i18n="erase_title"></h2>
+        <p class="muted" data-i18n="erase_desc"></p>
+        <button class="btn danger slim" id="eraseBtn" type="button" data-i18n="erase_btn"></button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Typing, for when speaking is not possible -->
+  <form class="type-sheet" id="typeSheet" hidden>
+    <label class="sr-only" for="typeInput" data-i18n="type_instead"></label>
+    <input id="typeInput" type="text" autocomplete="off" data-i18n-ph="type_ph">
+    <button class="btn primary slim" type="submit" data-i18n="send"></button>
+  </form>
+
+  <!-- Full-screen reminder -->
+  <div class="overlay" id="reminder" role="dialog" aria-modal="true" aria-labelledby="remName" hidden>
+    <div class="rem">
+      <p class="rem-when" id="remWhen"></p>
+      <div class="rem-photo" id="remPhotoBox">
+        <img id="remPhoto" alt="" hidden>
+        <svg class="icon xl" id="remIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8" width="17" height="8" rx="4" transform="rotate(-35 12 12)"/><path d="M9.2 7.9l5.6 8.2"/></svg>
+      </div>
+      <h1 id="remName"></h1>
+      <p class="rem-detail" id="remDetail"></p>
+      <div class="spacer"></div>
+      <button class="btn go" id="remPrimary" type="button"></button>
+      <button class="btn outline" id="remLater" type="button" data-i18n="later"></button>
+      <button class="btn plain" id="remSkip" type="button" data-i18n="skip_dose"></button>
+      <button class="btn mic-pill small" id="micReminder" type="button">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        <span id="remSay"></span>
+      </button>
+    </div>
+  </div>
+
+  <input type="file" accept="image/*" capture="environment" id="photoInput" hidden>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
