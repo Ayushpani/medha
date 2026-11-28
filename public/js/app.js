@@ -362,7 +362,7 @@ async function handleText(text, meta = {}) {
 
   // Secrets are refused on the phone and never sent anywhere.
   if (brain.isSecret(text)) return say(t('r_secret_refuse'));
-  pushHistory('user', text);
+  if (!meta.unlocked) pushHistory('user', text);
 
   if (intent === 'reset') {
     convo.pending = { kind: 'confirm', action: { type: 'reset' } };
@@ -377,6 +377,10 @@ async function handleText(text, meta = {}) {
   if ((intent === 'yes' || intent === 'no') && text.split(/\s+/).length <= 2) return say(t('r_no_question'));
 
   const local = brain.classify(text, { now: new Date() });
+  if (['question', 'today'].includes(local.intent) && guardQuestions()) {
+    if (!sessionOpen()) return askSessionThen(text, meta);
+    session.until = Date.now() + SESSION_MS;
+  }
 
   // Private things stay on the phone: saving and asking about them never reaches the agent.
   if (local.intent === 'save' && (local.private || state.settings.lockAll)) return savePrivate(cleanMemoryText(text), local.subject);
@@ -530,6 +534,42 @@ function saveMemory({ text, subject, kind, money }) {
 
 // Opens the phone's own fingerprint / face sheet right after speaking, so nothing needs a tap.
 // Some browsers only allow it after a tap; they refuse within a moment, and then the big button does the same thing.
+// One fingerprint opens Medha for a while: questions and locked memories are then answered without asking again.
+// The session ends after 15 minutes without use, or when the phone was away from the app for 5 minutes.
+const SESSION_MS = 15 * 60_000;
+const session = { until: 0, key: null, hiddenAt: 0 };
+const sessionOpen = () => Date.now() < session.until;
+function openSessionWith(res) { session.until = Date.now() + SESSION_MS; session.key = res.key || null; }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') session.hiddenAt = Date.now();
+  else if (session.hiddenAt && Date.now() - session.hiddenAt > 5 * 60_000) { session.until = 0; session.key = null; }
+});
+// Questions about their life wait for the fingerprint when a lock is set (Settings can turn this off).
+const guardQuestions = () => Boolean(state.lock) && state.settings.guardAsk !== false;
+
+async function askSessionThen(text, meta) {
+  const attempt = async (auto) => {
+    const started = Date.now();
+    const res = await fingerprint(() => unlock(state.lock));
+    if (res.busy) return;
+    if (!res.ok && auto && (res.quick || Date.now() - started < 800)) return;   // needs a tap: the button is on screen
+    convo.pending = null;
+    if (!res.ok) {
+      state.lockLog.push({ at: Date.now(), subject: text.slice(0, 40) });
+      state.lockLog = state.lockLog.slice(-10);
+      save();
+      return say(t('r_private_fail'));
+    }
+    openSessionWith(res);
+    return handleText(text, { ...meta, unlocked: true });
+  };
+  convo.pending = { kind: 'private_reveal' };
+  await say(t('r_session_ask'), {
+    choices: [{ label: t('unlock_btn'), style: 'go', onClick: () => attempt(false) }, { label: t('cancel'), onClick: cancelPending }],
+  });
+  if (convo.pending && convo.pending.kind === 'private_reveal') attempt(true);
+}
+
 async function fingerprint(task) {
   if (convo.fpBusy) return { busy: true };
   convo.fpBusy = true;
@@ -600,6 +640,11 @@ function matchPrivate(query) {
 // A failed check answers "Mujhe yaad nahi" and is recorded, so the elder hears later that someone asked.
 async function revealPrivate(memory) {
   if (!state.lock) return answerMemory(memory);
+  if (sessionOpen() && (!memory.enc || session.key)) {
+    let text = memory.text;
+    if (memory.enc) { try { text = await decryptText(session.key, memory.enc); } catch { text = null; } }
+    if (text) { session.until = Date.now() + SESSION_MS; return say(recallLine(memory.updatedAt, text)); }
+  }
   const attempt = async (auto) => {
     const started = Date.now();
     const res = await fingerprint(() => unlock(state.lock));
@@ -616,6 +661,7 @@ async function revealPrivate(memory) {
       save();
       return say(t('r_private_fail'));
     }
+    openSessionWith(res);
     return say(recallLine(memory.updatedAt, text));
   };
   convo.pending = { kind: 'private_reveal' };
@@ -1564,6 +1610,7 @@ async function renderSettings() {
   $('largeInput').checked = state.settings.large;
   $('handsFreeInput').checked = state.settings.handsFree !== false;
   $('lockAllInput').checked = Boolean(state.settings.lockAll);
+  $('guardAskInput').checked = state.settings.guardAsk !== false;
   document.body.classList.toggle('large', state.settings.large);
   renderLangButtons($('setLangs'), (code) => { changeLang(code); });
 
@@ -1696,6 +1743,7 @@ function wire() {
   $('largeInput').addEventListener('change', (e) => { state.settings.large = e.target.checked; save(); document.body.classList.toggle('large', state.settings.large); });
   $('handsFreeInput').addEventListener('change', (e) => { state.settings.handsFree = e.target.checked; convo.autoMisses = 0; save(); });
   $('lockAllInput').addEventListener('change', (e) => { state.settings.lockAll = e.target.checked; save(); });
+  $('guardAskInput').addEventListener('change', (e) => { state.settings.guardAsk = e.target.checked; save(); });
   $('searchInput').addEventListener('input', () => renderYaadein());
   $('searchMic').addEventListener('click', () => startListening({ capture: (text) => { $('searchInput').value = text; renderYaadein(); } }));
   $('lockBtn').addEventListener('click', async () => {

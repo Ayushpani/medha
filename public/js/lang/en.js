@@ -152,4 +152,6 @@ export default {
   r_calling: 'Calling now.',
   photo_of_btn: 'Photo of {name}',
   r_med_photo_hint: ' Take a photo of the strip or bottle; the reminder will show it.',
+  r_session_ask: 'Your fingerprint first, then I will tell you.',
+  guard_ask: 'Fingerprint before answering questions (lasts 15 minutes)',
 };

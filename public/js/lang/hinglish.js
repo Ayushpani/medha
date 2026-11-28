@@ -152,4 +152,6 @@ export default {
   r_calling: 'Phone laga rahi hoon.',
   photo_of_btn: '{name} ki photo lein',
   r_med_photo_hint: ' Patte ya sheeshi ki photo le lijiye, yaad dilate samay wahi dikhegi.',
+  r_session_ask: 'Pehle apna fingerprint dijiye, phir batati hoon.',
+  guard_ask: 'Kuch poochne se pehle fingerprint (15 minute ke liye)',
 };
