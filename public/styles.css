@@ -117,6 +117,13 @@ a.btn { text-decoration: none; text-align: center; }
   min-width: 48px; min-height: 48px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface);
   display: flex; align-items: center; justify-content: center; padding: 0 10px; font-size: 0.8em; font-weight: 700; flex: none;
 }
+/* SOS: the people called at once in an emergency. Off: outlined; on: filled, and the row is marked. */
+.sos-toggle {
+  min-width: 56px; min-height: 48px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface);
+  color: var(--muted); font-weight: 800; font-size: 0.8em; letter-spacing: 0.04em; flex: none; padding: 0 10px;
+}
+.sos-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.row.sos-person .row-title::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 2px; }
 .row-photo { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--soft); flex: none; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .lock-mark { display: inline-flex; vertical-align: -3px; margin-left: 6px; }
 

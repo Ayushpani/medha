@@ -411,6 +411,18 @@ async function handleText(text, meta = {}) {
   if (convo.turn && convo.turn.auto && !meta.fromVoice) stopAutoListen();   // typed while the app was listening
   clearTimeout(convo.returnTimer);
   convo.lastActive = Date.now();
+  // An emergency comes before everything else: a note being dictated, a question still open, a reminder on screen.
+  const sos = brain.sosCommand(text);
+  if (sos && sos.op === 'call') {
+    stopSpeaking();
+    if (convo.reminder) closeReminder();
+    convo.note = null;
+    convo.pending = null;
+    enterTalk();
+    $('heardText').textContent = text;
+    followLanguage(text, meta.lang);
+    return emergencyCall(sos.target);
+  }
   // Dictating a note: every sentence is a line of the note until "bas".
   if (convo.note && !convo.reminder) { followLanguage(text, meta.lang); return noteLine(text); }
   if (!convo.reminder) {
@@ -431,6 +443,9 @@ async function handleText(text, meta = {}) {
   // "Hisaab likho" / "note lo" while a question is open starts the note: a new command wins over the old question.
   if (convo.pending && notes.noteStart(text)) convo.pending = null;
   if (convo.pending && await handlePending(text, intent)) return;
+
+  // "Shreya ko SOS mein daalo" / "SOS se hatao" / "SOS list batao": the phone does it, the AI is not needed.
+  if (sos) { pushHistory('user', text); return sosEdit(sos); }
 
   // Secrets are refused on the phone and never sent anywhere.
   if (brain.isSecret(text)) return say(t('r_secret_refuse'));
@@ -1506,13 +1521,78 @@ async function doDevice(a, spoken) {
   }
 }
 
+// ---------- SOS list: the people Medha calls at once in an emergency ----------
+
+const sosPeople = () => state.people.filter((p) => p.sos && p.phone);
+
+function setSos(person, on) {
+  person.sos = on;
+  if (on) person.sosAt = Date.now();
+  save();
+  renderAll();
+}
+
+async function sosEdit(cmd) {
+  if (cmd.op === 'list') {
+    const list = sosPeople();
+    return say(list.length ? t('r_sos_list', { names: list.map((p) => displayName(p.name)).join(', ') }) : t('r_sos_list_empty'));
+  }
+  if (!cmd.target) { convo.pending = null; return say(t('r_need_person'), { listen: true }); }
+  if (cmd.op === 'remove') {
+    const ranked = brain.findPeople(cmd.target, sosPeople());
+    if (!ranked.length) return say(t('r_sos_not_listed', { name: displayName(cmd.target) }));
+    const p = ranked[0].person;
+    setSos(p, false);
+    return say(t('r_sos_removed', { name: displayName(p.name) }));
+  }
+  // Adding: the same "which Shreya?" step as a call, and the phone's contacts when the person is not saved yet.
+  const person = await choosePerson(cmd.target, (p) => p.phone, (p) => { setSos(p, true); say(t('r_sos_added', { name: displayName(p.name) })); });
+  if (person === 'asked') return;
+  if (!person || !person.phone) return say(t('r_sos_need_number', { name: displayName(cmd.target) }), { choices: numberChoices(displayName(cmd.target), brain.relationOf(cmd.target), 'call') });
+  setSos(person, true);
+  return say(t('r_sos_added', { name: displayName(person.name) }));
+}
+
+// "Emergency, Shreya ko call karo": the Shreya on the SOS list is called at once: no confirmation, no
+// "which Shreya?". "Emergency" / "bachao" alone calls the first person on the list. In the Android app the call
+// starts by itself; on the web the phone needs one tap on the green button. Then the screen offers the others on
+// the list, sending the location, and 112.
+async function emergencyCall(target) {
+  const list = sosPeople().sort((a, b) => (a.sosAt || 0) - (b.sosAt || 0));
+  let person = null;
+  if (target) {
+    const ranked = brain.findPeople(target, list);
+    if (ranked.length) person = ranked[0].person;   // equal matches: the one added to the list first
+    if (!person) {
+      // Not on the list: one clear match among saved people is still called at once; otherwise the usual call.
+      const all = brain.findPeople(target, state.people.filter((p) => p.phone));
+      if (all.length === 1 || (all.length > 1 && all[0].score > all[1].score)) person = all[0].person;
+      else return doCall(target, null);
+    }
+  } else {
+    person = list[0] || null;
+  }
+  if (!person) return doSOS(true);
+  const name = displayName(person.name);
+  const others = list.filter((p) => p.id !== person.id).slice(0, 3);
+  const choices = [
+    { label: t('call_now_btn') + ': ' + name, href: telLink(person.phone), style: 'go' },
+    ...others.map((p) => ({ label: t('call_now_btn') + ': ' + displayName(p.name), href: telLink(p.phone) })),
+    { label: t('sos_share_location_btn'), onClick: () => doSOS(true, person.name) },
+    { label: t('call_112_btn'), href: 'tel:112' },
+  ];
+  const direct = await device.directCall(person.phone);
+  if (!direct) return say(t('r_sos_call_tap', { name }), { choices });
+  return say(t('r_sos_calling', { name }), { choices });
+}
+
 // SOS: tell family where the elder is, with one tap, and offer the emergency number. Never sends anything by itself.
 async function doSOS(urgent, who) {
   const isFamily = (p) => /beti|beta|bete|bahu|pati|patni|daughter|son|wife|husband/i.test(p.relation || p.name);
   // Only an emergency picks family by itself. Sharing where they are goes to the person named, or asks who:
   // it never goes to whoever happened to come up earlier in the conversation.
   const family = who ? brain.findPerson(who, state.people)
-    : urgent ? (state.people.find((p) => p.phone && isFamily(p)) || state.people.find((p) => p.phone)) : null;
+    : urgent ? (sosPeople()[0] || state.people.find((p) => p.phone && isFamily(p)) || state.people.find((p) => p.phone)) : null;
   await say(t(urgent ? 'r_sos_finding' : 'r_location_finding'));
   const loc = await device.location();
   const place = loc ? device.placeLink(loc) : '';
@@ -2478,12 +2558,14 @@ function renderYaadein() {
     }
   } else {
     if (!state.people.length) return empty('empty_people');
-    for (const p of state.people) {
-      list.appendChild(el('li', { class: 'row' }, [
+    const ordered = [...state.people.filter((p) => p.sos), ...state.people.filter((p) => !p.sos)];
+    for (const p of ordered) {
+      list.appendChild(el('li', { class: 'row' + (p.sos ? ' sos-person' : '') }, [
         el('div', { class: 'row-main' }, [
           el('div', { class: 'row-title', text: p.name }),
           el('div', { class: 'row-sub', text: [p.relation && p.relation !== p.name.toLowerCase() ? p.relation : null, p.phone, p.upi].filter(Boolean).join(' · ') }),
         ]),
+        p.phone ? el('button', { type: 'button', class: 'sos-toggle' + (p.sos ? ' on' : ''), 'aria-pressed': String(Boolean(p.sos)), 'aria-label': p.sos ? t('sos_on_label') : t('sos_add_label'), title: p.sos ? t('sos_on_label') : t('sos_add_label'), text: t('sos_btn'), onclick: () => setSos(p, !p.sos) }) : null,
         p.phone ? el('a', { class: 'row-btn', href: telLink(p.phone), 'aria-label': t('call_btn'), html: ICONS.phone }) : null,
         confirmButton(t('delete'), () => { removePerson(p.id); renderAll(); }),
       ]));

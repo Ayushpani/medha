@@ -504,6 +504,40 @@ export function extractMessage(text) {
   return between ? between[1].trim() : null;
 }
 
+// ---------- SOS list and emergency calls ----------
+// "Shreya ko SOS mein daalo" / "Shreya ko SOS se hatao" / "SOS list batao" change or read the list.
+// "Emergency hai, Shreya ko call karo" / "bachao" calls someone on the list at once (see app.js emergencyCall).
+// Only strong words call by themselves; "madad chahiye" still opens the SOS screen with buttons.
+
+const EMERGENCY_WORD = /\b(emergency|emergancy|emergensy|imergency|emergenci|bachao|bachaao|bachaiye|sos)\b|बचाओ|बचाइए|इमरजेंसी|इमर्जेंसी|इमर्जन्सी|आपातकाल|ইমার্জেন্সি|বাঁচাও|எமர்ஜென்சி|அவசரம்|காப்பாத்து/i;
+const SOS_LIST_WORD = /\b(sos|emergency) ?(list|contact|contacts|number|numbers|wale|wali|walon|mein|me|main|se)\b|\bsos\b|इमरजेंसी (लिस्ट|सूची|कॉन्टैक्ट|में|से)|SOS/i;
+const SOS_ADD = /\b(daalo|dalo|daal do|dal do|daliye|add|add karo|jodo|jod do|jodiye|rakho|rakh do|rakhiye|banao|bana do|include|taka|taak|ghala)\b|डालो|डाल दो|जोड़ो|जोड़ दो|जोडो|रखो|बनाओ|टाका|ঢোকাও|যোগ করো|சேர்/i;
+const SOS_REMOVE = /\b(hatao|hata do|hataiye|remove|nikalo|nikal do|delete|kaadha|kadha|kaadh)\b|हटाओ|हटा दो|निकालो|काढा|সরাও|நீக்கு/i;
+const SOS_SHOW = /\b(list|kaun|kon|who|batao|bataiye|dikhao|show|sunao)\b|कौन|बताओ|दिखाओ|सुनाओ/i;
+const NOT_A_NAME = new Set(('its it is it\'s hai he h ho gaya gayi gai hua hui hai! please plz jaldi turant abhi abhi! emergency emergancy emergensy imergency emergenci '
+  + 'bachao bachaao bachaiye sos call karo kar do kariye karna phone lagao laga do lagaiye lagaao fon mobile dial ring '
+  + 'ko ka ki ke se mein me main list contact contacts number numbers wale wali walon mera meri mere mujhe hamein '
+  + 'daalo dalo daal do dal daliye add jodo jod jodiye rakho rakh rakhiye banao bana include taka taak ghala '
+  + 'hatao hata hataiye remove nikalo nikal delete kaadha kadha kaadh batao bataiye dikhao show sunao kaun kon who is are my the a to in from of and please help hello medha').split(/\s+/));
+
+function nameAfter(raw) {
+  const words = String(raw || '').replace(/[,.!?।]/g, ' ').split(/\s+/).filter(Boolean);
+  const kept = words.filter((w) => !NOT_A_NAME.has(norm(w)) && !NOT_A_NAME.has(w.toLowerCase()) && !EMERGENCY_WORD.test(w) && !/^(sos|SOS)$/.test(w)
+    && !/^(को|का|की|के|से|में|है|हैं|करो|लगाओ|फ़ोन|फोन|कॉल|डालो|जोड़ो|हटाओ|लिस्ट|सूची|बचाओ|इमरजेंसी|मेरी|मेरा|मेरे)$/.test(w));
+  return kept.join(' ').trim() || null;
+}
+
+export function sosCommand(raw) {
+  const r = String(raw || '');
+  const n = norm(r);
+  const listy = SOS_LIST_WORD.test(r) || SOS_LIST_WORD.test(n);
+  if (listy && (SOS_REMOVE.test(r) || SOS_REMOVE.test(n))) return { op: 'remove', target: nameAfter(r) };
+  if (listy && (SOS_ADD.test(r) || SOS_ADD.test(n))) return { op: 'add', target: nameAfter(r) };
+  if (listy && (SOS_SHOW.test(r) || SOS_SHOW.test(n)) && !/\b(call|phone|lagao|karo)\b/.test(n)) return { op: 'list' };
+  if (EMERGENCY_WORD.test(r) || EMERGENCY_WORD.test(n)) return { op: 'call', target: nameAfter(r) };
+  return null;
+}
+
 // ---------- Controlling the phone ----------
 // Torch, battery, SOS and location are answered on the phone at once (instant: true). Alarms, timers, apps and
 // music go to the agent when it is reachable (it understands times and names better) and fall back to these.

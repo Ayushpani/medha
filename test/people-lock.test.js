@@ -54,3 +54,17 @@ test('hisaab: money returned to you is money you got', () => {
   assert.equal(t.people.find((p) => p.person === 'Ramesh').net, 400);
   assert.equal(t.people.find((p) => p.person === 'Suresh').net, -150);
 });
+
+test('SOS: emergency calls, list changes and plain calls are told apart', async () => {
+  const { sosCommand } = await import('../public/js/brain.js');
+  assert.deepEqual(sosCommand('its emergency call shreya'), { op: 'call', target: 'shreya' });
+  assert.deepEqual(sosCommand('Emergency hai, Shreya ko call karo'), { op: 'call', target: 'Shreya' });
+  assert.deepEqual(sosCommand('bachao'), { op: 'call', target: null });
+  assert.deepEqual(sosCommand('Shreya Gupta ko SOS list mein add karo'), { op: 'add', target: 'Shreya Gupta' });
+  assert.deepEqual(sosCommand('beti ko emergency contact banao'), { op: 'add', target: 'beti' });
+  assert.deepEqual(sosCommand('Shreya ko SOS se hatao'), { op: 'remove', target: 'Shreya' });
+  assert.deepEqual(sosCommand('SOS list batao'), { op: 'list' });
+  assert.equal(sosCommand('Shreya ko call karo'), null);
+  assert.equal(sosCommand('madad chahiye'), null);
+  assert.equal(sosCommand('torch jalao'), null);
+});

@@ -48,7 +48,7 @@ Scaler x Wispr Flow hackathon *India Runs on Voice* · Theme: **Everyday access 
 | **Languages** | Hindi, Hinglish, English, Marathi, Bengali, Tamil, for both the screen and speech. Replies follow the language being spoken. These cover the mother tongue of about 64% of Indians (Census 2011). |
 | **Platforms** | Web app (installable PWA) and a native Android app from the same code, with a native plugin for what a web page cannot do. |
 | **Local-first** | The on-phone command engine handles supported requests in about 0.3 ms with no internet and no API keys. When cloud speech to text is unavailable, Medha uses the phone's own recogniser; whether that works with no network depends on the device and its installed language packs. |
-| **Proof** | On-phone engine **94%** correct on 50 held-out sentences in six languages; live AI reply **0.98 s** median; **62** automated tests plus browser end-to-end tests on every push; live on the web and as an APK. |
+| **Proof** | On-phone engine **94%** correct on 50 held-out sentences in six languages; live AI reply **0.98 s** median; **69** automated tests plus browser end-to-end tests on every push; live on the web and as an APK. |
 
 ---
 
@@ -153,6 +153,7 @@ Every line below is implemented and can be checked in the named file.
 
 **Run the phone**
 - [x] Torch, battery, alarms, timers, open any app by name, YouTube, Maps for "the nearest chemist", SMS, SOS with location — `public/js/device.js`, `MedhaDevicePlugin.java`
+- [x] SOS list: mark close family ("Shreya ko SOS mein daalo", or the SOS button on a person). "Emergency, Shreya ko call karo" or "bachao" calls the person on the list at once in the Android app, with no confirmation, then offers the location and 112 — `public/js/app.js` (`emergencyCall`), `public/js/brain.js` (`sosCommand`)
 - [x] Calls: from saved people or the phone's contacts, with a spoken yes — `public/js/app.js` (`doCall`, `contactFor`)
 - [x] WhatsApp messages prepared with the text filled in — `public/js/actions.js`
 - [x] UPI: pay by mobile number (copied, UPI app opened), by UPI ID (app opens with payee and amount filled), or by scanning a shop's QR; scam caution for new payees and a second yes above 2,000 rupees — `public/js/app.js` (`doPay`), `public/js/qr.js`
@@ -354,7 +355,7 @@ All numbers come from scripts in this repository and can be re-run.
 
 **Reliability under load.** The same benchmark found 9 of 15 AI requests failing under the free Groq limits. The fallback was rebuilt to respect each provider's retry hint; afterwards 20 of 20 succeeded ([commit](https://github.com/Ayushpani/medha/commit/5981b88)).
 
-**Tests.** 62 unit and server tests; line coverage 94% for the on-phone engine, 97% for the medicine parser and the family alerts, 84% for the AI client; browser end-to-end tests of the whole app with no keys; a docker build. All run in CI on every push. Raw results: [`docs/eval-results.json`](docs/eval-results.json), [`docs/benchmarks.json`](docs/benchmarks.json).
+**Tests.** 69 unit and server tests; line coverage 94% for the on-phone engine, 97% for the medicine parser and the family alerts, 84% for the AI client; browser end-to-end tests of the whole app with no keys; a docker build. All run in CI on every push. Raw results: [`docs/eval-results.json`](docs/eval-results.json), [`docs/benchmarks.json`](docs/benchmarks.json).
 
 ## 10. Try it in two minutes
 
@@ -431,7 +432,7 @@ The APK is built by [`.github/workflows/apk.yml`](.github/workflows/apk.yml) on 
 ## 13. Testing
 
 ```bash
-npm test             # 62 unit and server tests
+npm test             # 69 unit and server tests
 npm run coverage     # the same, with line coverage
 npm run eval         # accuracy of the on-phone engine, development and held-out sets
 npm run e2e          # the whole app in headless Chrome, no keys (server running on :3000)

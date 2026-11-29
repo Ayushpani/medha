@@ -101,10 +101,11 @@ Raw numbers: `docs/benchmarks.json`.
 
 | What | How | Count |
 |---|---|---|
-| Unit and server tests | `npm test` (Node's built-in runner) | 62 |
+| Unit and server tests | `npm test` (Node's built-in runner) | 69 |
 | Coverage | `npm run coverage` | `brain.js` 94% lines, `parser.js` 97%, `family-alerts.js` 97%, `llm.js` 84% |
 | Engine accuracy | `npm run eval -- --strict` | 133 labelled sentences, 6 languages |
 | Browser end to end, no keys | `npm run e2e` (headless Chrome) | onboarding, memories, medicines, payments, calls, WhatsApp, reminders, fingerprint lock, voice flow |
+| Android app paths, no device | `node test/e2e/android-run.mjs` (stand-in native bridge, 304 contacts, two people named Shreya) | calls, WhatsApp, payments and "which Shreya?", contact search, native fingerprint lock, SOS list and emergency calls, torch, alarm, timer, medicine, hisaab PDF to WhatsApp |
 | Other e2e with stand-ins | `test/e2e/` (Wispr streaming, STT chain, AI fallback) | see `test/e2e/README.md` |
 
 What the server tests cover (`test/server.test.js`): health and config with no keys, the app and family page served,
