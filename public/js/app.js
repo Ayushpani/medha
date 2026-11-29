@@ -2701,10 +2701,16 @@ function startOnboarding() {
   $('obName').onkeydown = (e) => { if (e.key === 'Enter') $('obNameNext').click(); };
   $('obStart').onclick = async () => {
     // Ask for the microphone now, after explaining it, so the first real question is not interrupted.
+    // A prompt that is ignored, or shown only as Chrome's quiet bell, never answers: wait a few seconds at most, then
+    // open the app anyway; the prompt stays up and its answer still counts when it comes.
+    const atMost = (promise, ms) => Promise.race([promise, new Promise((r) => setTimeout(r, ms))]);
     if (micSupported) {
-      try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); } catch { /* explained later if needed */ }
+      const mic = navigator.mediaDevices.getUserMedia({ audio: true })
+        .then((s) => s.getTracks().forEach((tr) => tr.stop()))
+        .catch(() => { /* explained later if needed */ });
+      await atMost(mic, 6000);
     }
-    if (notificationsSupported()) await enablePush(state.deviceId);
+    if (notificationsSupported()) await atMost(enablePush(state.deviceId).catch(() => {}), 6000);
     state.setup = true;
     save();
     goHome();
