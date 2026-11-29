@@ -406,6 +406,7 @@ async function handleText(text, meta = {}) {
     $('heardText').textContent = text;
     scrollThread();
   }
+  if (!convo.reminder) followLanguage(text, meta.lang);
   const intent = intentOf(text);
 
   if (intent === 'stop') { stopSpeaking(); setTalk('reply'); return; }
@@ -428,7 +429,13 @@ async function handleText(text, meta = {}) {
     if (target) return makePrivate(target.item.id);
   }
   if (intent === 'taken' && !convo.pending) return markNearestTaken();
-  if ((intent === 'yes' || intent === 'no') && text.split(/\s+/).length <= 2) return say(t('r_no_question'));
+  // A stray "haan" or "nahi" with nothing asked (often the mic catching the end of a reminder): ignore it quietly
+  // instead of answering it, and leave the screen as it was.
+  if ((intent === 'yes' || intent === 'no' || intent === 'taken') && text.split(/\s+/).length <= 2) {
+    if ($('heardText').textContent.trim() === text) $('heardText').textContent = '';
+    setTalk('reply');
+    return;
+  }
 
   const local = brain.classify(text, { now: new Date() });
   if (['question', 'today'].includes(local.intent) && guardQuestions()) {
@@ -478,7 +485,12 @@ function executeLocal(r, text) {
     case 'medicine': return startMeds(r.drafts);
     case 'event': return createEvent(text, r.when.date);
     case 'call': return doCall(r.target);
-    case 'pay': return doPay(r.target, r.amount);
+    case 'pay': {
+      // "Ankita la 5 rupaye pathva, tichi UPI ID ankita at the rate ybl ahe": the ID said now is read back and used.
+      const given = /@|at the rate|at rate/.test(text) ? parsePayee(text) : null;
+      if (given && r.target) return checkPayee({ name: (brain.findPerson(r.target, state.people) || {}).name || displayName(r.target), amount: r.amount }, given);
+      return doPay(r.target, r.amount);
+    }
     case 'whatsapp': return doWhatsApp(r.target, r.message);
     case 'save_person': return savePerson(r);
     case 'delete': return askDelete(r.query);
@@ -532,7 +544,11 @@ async function executePlan(plan, text, local) {
       case 'save_person': savePersonFacts(a); break;
       case 'call': return doCall(a.person, plan.reply);
       case 'whatsapp': return doWhatsApp(a.person, a.message, plan.reply);
-      case 'upi': return doPay(a.person, a.amount, plan.reply);
+      case 'upi': {
+        // A UPI ID or number said in this very sentence wins over anything saved earlier: read it back first.
+        if (a.upi || a.phone) return checkPayee({ name: (brain.findPerson(a.person, state.people) || {}).name || displayName(a.person), amount: a.amount }, a.upi ? { upi: a.upi } : { phone: a.phone });
+        return doPay(a.person, a.amount, plan.reply);
+      }
       case 'reveal_private': { const m = getMemory(a.id); if (m) return revealPrivate(m); break; }
       case 'mark_taken': return markNearestTaken();
       case 'today': return sayToday();
@@ -952,6 +968,7 @@ async function payByNumber(name, phone, amount) {
     note: phone.replace(/(\d{5})(\d{5})/, '$1 $2') + ' · ₹' + amount,
     choices: [
       ...UPI_APPS.map((a) => ({ label: t('open_btn', { app: a.app }), primary: a.key === (state.settings.upiApp || 'gpay'), onClick: () => { state.settings.upiApp = a.key; save(); open(a); } })),
+      { label: t('upi_direct_btn'), onClick: () => { convo.pending = null; askUpiForDirect({ name, amount }); } },
       { label: t('wrong_number_btn'), onClick: () => { convo.pending = null; fixPayee({ name, amount }, 'phone'); } },
     ],
   });
@@ -965,6 +982,18 @@ function parsePayee(text) {
   if (upi) return { upi };
   const phone = brain.parsePhone(s);
   return phone ? { phone } : null;
+}
+
+const DIRECT = /(direct|seedha|sidha|yahin se|yahi se|yahan se|from here|isi app|is app se|app se hi|ithunach|ithun)/i;
+function askUpiForDirect(a) {
+  convo.pending = { kind: 'need', field: 'payee', action: { type: 'upi', target: a.name, name: a.name, amount: a.amount } };
+  return say(t('r_pay_direct', { name: a.name }), {
+    choices: [
+      { input: 'text', placeholder: t('upi_id_ph'), onSubmit: (v) => { const x = parsePayee(v); if (x) { convo.pending = null; usePayee(a, x); } } },
+      { label: t('scan_qr_btn'), onClick: () => takePhoto({ qr: { name: a.name, amount: a.amount } }) },
+    ],
+    listen: true,
+  });
 }
 
 const WRONG = /(galat|wrong|incorrect|sahi nahi|theek nahi|badal|badlo|change|गलत|बदल|सही नहीं|चुकीचा|ভুল|தவறு)/i;
@@ -996,7 +1025,7 @@ function checkPayee(a, v) {
   convo.pending = { kind: 'confirm', action: { type: 'run', run: () => usePayee(a, v), onNo: () => askPayee(a, true), payee: a } };
   return say(t('r_check_value', { value: shown }), {
     speech: t('r_check_value', { value: spoken }),
-    note: a.name + ' · ₹' + a.amount,
+    note: a.name + (a.amount ? ' · ₹' + a.amount : ''),
     choices: [
       { label: t('yes_right_btn'), primary: true, onClick: () => { convo.pending = null; usePayee(a, v); } },
       { label: t('wrong_btn'), onClick: () => { convo.pending = null; askPayee(a, true); } },
@@ -1162,12 +1191,23 @@ async function doDevice(a, spoken) {
 
 // SOS: tell family where the elder is, with one tap, and offer the emergency number. Never sends anything by itself.
 async function doSOS(urgent, who) {
-  const family = who ? brain.findPerson(who, state.people) : (state.people.find((p) => p.phone && /beti|beta|bete|bahu|pati|patni|daughter|son|wife|husband/i.test(p.relation || p.name)) || state.people.find((p) => p.phone));
+  const isFamily = (p) => /beti|beta|bete|bahu|pati|patni|daughter|son|wife|husband/i.test(p.relation || p.name);
+  // Only an emergency picks family by itself. Sharing where they are goes to the person named, or asks who:
+  // it never goes to whoever happened to come up earlier in the conversation.
+  const family = who ? brain.findPerson(who, state.people)
+    : urgent ? (state.people.find((p) => p.phone && isFamily(p)) || state.people.find((p) => p.phone)) : null;
   await say(t(urgent ? 'r_sos_finding' : 'r_location_finding'));
   const loc = await device.location();
   const place = loc ? device.placeLink(loc) : '';
   const msg = t(urgent ? 'sos_message' : 'location_message', { name: state.name || '' }) + (place ? ' ' + place : '');
   const choices = [];
+  if (!urgent && !family) {
+    if (!loc) return say(t('r_location_fail'));
+    const known = [...state.people.filter((p) => p.phone && isFamily(p)), ...state.people.filter((p) => p.phone && !isFamily(p))].slice(0, 3);
+    for (const p of known) choices.push({ label: t('open_wa_btn') + ': ' + displayName(p.name), href: whatsappLink(p.phone, msg), style: choices.length ? null : 'go' });
+    choices.push({ label: t('pick_in_whatsapp_btn'), href: whatsappLink(null, msg), style: known.length ? null : 'go' });
+    return say(t('r_location_who'), { choices });
+  }
   if (family && family.phone) choices.push({ label: t('open_wa_btn') + ': ' + displayName(family.name), href: whatsappLink(family.phone, msg), style: 'go' });
   else choices.push({ label: t('open_wa_btn'), href: whatsappLink(null, msg), style: 'go' });
   if (urgent && family && family.phone) choices.push({ label: t('call_now_btn') + ': ' + displayName(family.name), href: telLink(family.phone) });
@@ -1241,6 +1281,7 @@ async function handlePending(text, intent) {
         // "galat hai" forgets the wrong one and asks again.
         const v = parsePayee(text);
         if (v) { convo.pending = null; await checkPayee({ name: pay.name, amount: pay.amount }, v); return true; }
+        if (DIRECT.test(text)) { convo.pending = null; await askUpiForDirect(pay); return true; }
         const onNo = p.action && p.action.onNo;
         if (WRONG.test(text) || (intent === 'no' && onNo)) {
           convo.pending = null;
@@ -1562,6 +1603,8 @@ function closeReminder() {
 async function handleReminderReply(intent) {
   const item = convo.reminder;
   if (!item) return;
+  // A tap on the reminder ends any listening it started, so a late "haan" is not taken as a new request.
+  if (convo.turn) { convo.turn.cancel(); convo.turn = null; }
   if (item.kind === 'dose') {
     const name = item.dose.med.name;
     if (intent === 'taken' || intent === 'yes') { setStatus(item.dose.key, 'taken'); closeReminder(); await say(t('r_taken', { name })); return resumeConvo(); }
@@ -2121,6 +2164,39 @@ function renderAll() {
   renderHome();
   renderYaadein();
   if (screenNow() === 'settings') renderSettings();
+}
+
+// Replies follow the language the person is speaking, not only the one picked in settings.
+// Evidence: the script (Devanagari, Bengali, Tamil), the language the speech service reports, and everyday words
+// when Marathi or Hindi arrives in Roman letters (Android's recognizer often writes "mala mazha ... ahe").
+const MR_WORDS = /\b(mala|mazha|majha|maza|mazi|majhi|ahe|aahe|aahes|ahes|tumhala|tula|kalata|kalta|karun|dya|dyaa|kay|kasa|kashi|kuthe|aaspascha|tyacha|tyachi|sanga|sangaa|pahije|hota|hoti|zala|zhala|jhala|nako|bagha|ghya)\b/g;
+const HI_WORDS = /\b(hai|hain|kya|mujhe|mera|meri|karo|kijiye|batao|chahiye|kahan|nahi|haan|aap|kaise|wala|wali|ko|ki|ka)\b/g;
+const EN_WORDS = /\b(the|is|are|my|me|please|what|where|when|how|to|for|and|you|can|this|that|of|with|near|open)\b/g;
+function spokenLang(text, sttLang) {
+  const s = String(text || '');
+  if (/[ঀ-৿]/.test(s)) return 'bn';
+  if (/[஀-௿]/.test(s)) return 'ta';
+  if (/[ऀ-ॿ]/.test(s)) return /(आहे|मला|माझ|तुम्हाला|द्या|करा|कळत|पाहिजे|आहेत|काय)/.test(s) ? 'mr' : 'hi';
+  const code = String(sttLang || '').slice(0, 2).toLowerCase();
+  if (['mr', 'bn', 'ta'].includes(code)) return code;
+  const low = s.toLowerCase();
+  const mr = (low.match(MR_WORDS) || []).length;
+  const hi = (low.match(HI_WORDS) || []).length;
+  const en = (low.match(EN_WORDS) || []).length;
+  if (mr >= 2 && mr > hi) return 'mr';
+  if (hi >= 2 && hi > mr) return 'hinglish';
+  if (en >= 3 && !mr && !hi) return 'en';
+  return null;
+}
+function followLanguage(text, sttLang) {
+  if (String(text).trim().split(/\s+/).length < 3) return;
+  const heard = spokenLang(text, sttLang);
+  const now = state.appLang;
+  if (!heard || heard === now) return;
+  const hindiFamily = (c) => c === 'hi' || c === 'hinglish';
+  if (hindiFamily(heard) && hindiFamily(now)) return;   // Hindi and Hinglish are the same speaker; keep their choice
+  if (heard === 'en' && now === 'hinglish') return;     // Hinglish speakers use English sentences all the time
+  changeLang(heard);
 }
 
 function changeLang(code) {

@@ -201,4 +201,8 @@ export default {
   wrong_upi_btn: 'Wrong UPI ID',
   mobile_ph: 'Mobile number',
   pick_contact_btn: 'Pick from contacts',
+  r_pay_direct: 'Money always goes from your UPI app with your PIN. Say the UPI ID of {name} and the app will open with the name and amount filled in.',
+  upi_direct_btn: 'Pay directly with UPI ID',
+  r_location_who: 'Your location is ready. Who should I send it to?',
+  pick_in_whatsapp_btn: 'Choose in WhatsApp',
 };

@@ -495,6 +495,8 @@ export function extractMessage(text) {
 
 const OFF_WORD = /\b(band|bujha|bujhao|bujha do|off|बंद|बुझा|बुझाओ)\b/;
 
+const PLACE_WORDS = /\b(chemist|medical|dawai ki dukaan|pharmacy|hospital|hospitals|aspatal|clinic|clinics|dentist|dental|doctor|atm|bank|mandir|masjid|gurudwara|church|petrol pump|police|thana|market|bazaar|bazar|post office|dhaba|restaurant|bus stand|railway station|station|metro|park|kirana|dukaan|dukan|haspatal|davakhana|dawakhana)\b/;
+
 export function deviceCommand(raw, n = norm(raw), now = new Date()) {
   const r = String(raw || '').toLowerCase();
   const torchWord = /\b(torch|tourch|tarch|flash ?light|flashlight)\b|टॉर्च/.test(r) || /\b(torch|tarch)\b/.test(n);
@@ -504,7 +506,10 @@ export function deviceCommand(raw, n = norm(raw), now = new Date()) {
   }
   if (/\b(bachao|emergency|sos|madad chahiye|madad karo|madad kijiye)\b|बचाओ|मदद चाहिए|मदद करो/.test(n + ' ' + r)) return { instant: true, action: { type: 'sos' } };
   if (/\b(battery|betri|charge kitna|charging)\b|बैटरी/.test(n + ' ' + r)) return { instant: true, action: { type: 'battery' } };
-  if (/\b(location|lokeshan|main kahan hoon|mera pata bhej|meri jagah)\b|लोकेशन/.test(n + ' ' + r)) {
+  const lookingForPlace = PLACE_WORDS.test(n) || /\b(maps?|google ?maps?|naksha|nakasha)\b/.test(n);
+  const shareAsked = /\b(bhej|bhejo|bhej do|bhejna|share|send|pathva|pathav|pathvun|bata do)\b|भेज|पाठव/.test(n + ' ' + r);
+  if (!lookingForPlace && (/\b(main kahan hoon|mera pata bhej|meri jagah|where am i)\b/.test(n)
+    || (/\b(location|lokeshan)\b|लोकेशन/.test(n + ' ' + r) && shareAsked))) {
     const to = raw.match(/^(.+?)\s+(?:ko|को)\s/);
     return { instant: true, action: { type: 'share_location', person: to ? to[1].trim() : null } };
   }
@@ -519,13 +524,15 @@ export function deviceCommand(raw, n = norm(raw), now = new Date()) {
     return { instant: false, action: { type: 'alarm', time, label: null } };
   }
   // "Sabse paas wala chemist batao", "nazdeek hospital kahan hai", "mandir ka rasta": places outside, so Maps.
-  const PLACE = /\b(chemist|medical|dawai ki dukaan|pharmacy|hospital|aspatal|clinic|atm|bank|mandir|masjid|gurudwara|church|petrol pump|police|thana|market|bazaar|bazar|post office|dhaba|restaurant|bus stand|railway station|station|metro|park|kirana|dukaan|dukan|aspatal|haspatal|davakhana|dawakhana)\b/;
-  const NEAR = /\b(paas|pass|pas|nazdeek|nazdik|nazadik|najdik|nearby|near|aas ?paas|as ?pas|kareeb|karib|rasta|raasta|direction|kaise jaun|kaise jaye|kaise jau|le chalo)\b/;
-  const ASK_PLACE = /\b(batao|bata do|bataiye|batayen|dhundho|dikhao|dikhaiye|kahan|kaha|kidhar|le chalo|dhundo|dhoondo|khojo|search|rasta|raasta|direction|kaise)\b/;
+  const PLACE = PLACE_WORDS;
+  // Hindi, Marathi and English ways of saying "near me" (aaspas, aaspaascha, javal, jawal...).
+  const NEAR = /\b(paas|pass|pas|nazdeek|nazdik|nazadik|najdik|nearby|near|around|aas ?paas\w*|aaspas\w*|as ?pas\w*|javal\w*|jawal\w*|javal\w*|kareeb|karib|rasta|raasta|direction|kaise jaun|kaise jaye|kaise jau|le chalo|maps?)\b/;
+  const ASK_PLACE = /\b(batao|bata do|bataiye|batayen|dhundho|dikhao|dikhaiye|kahan|kaha|kidhar|le chalo|dhundo|dhoondo|khojo|search|rasta|raasta|direction|kaise|open|kholo|kholiye|khol do|dya|dakhva|dakhav|sanga|show|find|kuthe)\b/;
   // "Chaabi chemist ke paas wali dukaan mein di hai" is a memory, not a search.
   if (PLACE.test(n) && NEAR.test(n) && ASK_PLACE.test(n) && !/\b(rakh|rakha|rakhi|rakhe|di hai|diya|diye)\b/.test(n)) {
     const said = (n.match(PLACE) || [])[0];
-    const place = { aspatal: 'hospital', haspatal: 'hospital', davakhana: 'chemist', dawakhana: 'chemist', 'dawai ki dukaan': 'chemist', dukaan: 'shop', dukan: 'shop', thana: 'police station' }[said] || said;
+    const place = /\b(dental|dentist|daant|dant)\b/.test(n) ? 'dentist'
+      : { aspatal: 'hospital', haspatal: 'hospital', davakhana: 'chemist', dawakhana: 'chemist', 'dawai ki dukaan': 'chemist', dukaan: 'shop', dukan: 'shop', thana: 'police station', clinics: 'clinic', doctor: 'clinic' }[said] || said;
     const directions = /\b(rasta|raasta|direction|kaise jaun|kaise jaye|le chalo)\b/.test(n);
     return { instant: true, action: { type: 'maps', query: place + (directions ? '' : ' near me'), directions } };
   }
@@ -560,7 +567,7 @@ export function classify(text, ctx = {}) {
   }
 
   const amount = parseAmount(raw);
-  const sendVerb = /\b(bhej|bhejo|bhejna|bhejne|bhejni|bhejiye|bhejdo|bhejenge|transfer|send|pay|chuka|chukao|chukane|de do|dedo|de dijiye)\b/.test(n);
+  const sendVerb = /\b(bhej|bhejo|bhejna|bhejne|bhejni|bhejiye|bhejdo|bhejenge|pathva|pathav|pathwa|pathvun|pathvaa|transfer|send|pay|chuka|chukao|chukane|de do|dedo|de dijiye)\b/.test(n);
   const moneyWord = /\b(paise|paisa|rupaye|rupay|rupees|rs|payment|udhaar|udhar)\b|₹/.test(n) || /₹/.test(raw);
   if (sendVerb && (moneyWord || amount)) {
     return { intent: 'pay', target: extractTarget(raw), amount };

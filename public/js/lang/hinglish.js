@@ -201,4 +201,8 @@ export default {
   wrong_upi_btn: 'UPI ID galat hai',
   mobile_ph: 'Mobile number',
   pick_contact_btn: 'Phone ke contacts se chunein',
+  r_pay_direct: 'Paise hamesha aapke UPI app mein aapke PIN se jaate hain. {name} ki UPI ID boliye, to app naam aur rakam bhar kar khulega.',
+  upi_direct_btn: 'UPI ID se seedhe bhejein',
+  r_location_who: 'Aapki location taiyaar hai. Kise bhejun?',
+  pick_in_whatsapp_btn: 'WhatsApp mein chunein',
 };

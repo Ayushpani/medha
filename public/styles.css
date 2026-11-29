@@ -552,3 +552,4 @@ h1 { font-weight: 700; letter-spacing: -0.015em; }
 .choices .btn.go { font-size: 1.25em; min-height: 72px; }
 .ring { width: 96px; height: 96px; }
 .mic-zone { gap: 2px; }
+.bubble.bot.live .note:empty { display: none; }

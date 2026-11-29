@@ -201,4 +201,8 @@ export default {
   wrong_upi_btn: 'UPI ID चुकीचा आहे',
   mobile_ph: 'मोबाइल नंबर',
   pick_contact_btn: 'फोनच्या संपर्कातून निवडा',
+  r_pay_direct: 'पैसे नेहमी तुमच्या UPI अ‍ॅपमधून तुमच्या पिनने जातात. {name} चा UPI ID सांगा, म्हणजे अ‍ॅप नाव आणि रक्कम भरून उघडेल.',
+  upi_direct_btn: 'UPI ID ने थेट पाठवा',
+  r_location_who: 'तुमचं लोकेशन तयार आहे. कोणाला पाठवू?',
+  pick_in_whatsapp_btn: 'WhatsApp मध्ये निवडा',
 };
