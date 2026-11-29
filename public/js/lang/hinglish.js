@@ -207,4 +207,11 @@ export default {
   pick_in_whatsapp_btn: 'WhatsApp mein chunein',
   sample_btn: 'Namoone ke saath aazmaayein',
   r_pay_by_number_shown: '{name} ka number neeche likha hai. UPI app kholiye, mobile number se bhejein chuniye, number daal kar {amount} rupaye daaliye. Naam mila kar hi PIN daaliye.',
+  wake_word: '“Medha” bol kar bulayein (jab app khula ho)',
+  wake_pill: '“Medha” boliye, main sun rahi hoon',
+  fam_alerts_btn: 'Is phone par alert paayein',
+  fam_alerts_on: 'Alert chalu hain. Dawai chhootne par ya 30 minute tak na lene par is phone par suchna aayegi.',
+  fam_alerts_denied: 'Suchnaon ki anumati nahi mili. Browser ki setting mein is site ke liye notifications chalu karein.',
+  fam_alerts_unavailable: 'Is browser mein alert nahi chal sakte. Phone par Chrome mein kholiye.',
+  fam_alerts_ios: 'iPhone par: Share dabakar “Add to Home Screen” chuniye, phir wahan se khol kar alert chalu kijiye.',
 };

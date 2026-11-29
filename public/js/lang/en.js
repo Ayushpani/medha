@@ -207,4 +207,11 @@ export default {
   pick_in_whatsapp_btn: 'Choose in WhatsApp',
   sample_btn: 'Try with sample data',
   r_pay_by_number_shown: 'The number of {name} is shown below. Open your UPI app, choose pay to mobile number, enter it and {amount} rupees. Check the name before your PIN.',
+  wake_word: 'Say “Medha” to start (while the app is open)',
+  wake_pill: 'Say “Medha”, I am listening',
+  fam_alerts_btn: 'Get alerts on this phone',
+  fam_alerts_on: 'Alerts are on. This phone is told when a dose is skipped or not taken within 30 minutes.',
+  fam_alerts_denied: 'Notifications were not allowed. Turn them on for this site in your browser settings.',
+  fam_alerts_unavailable: 'Alerts cannot work in this browser. Open this page in Chrome on a phone.',
+  fam_alerts_ios: 'On iPhone: tap Share, choose “Add to Home Screen”, then open it from there to turn on alerts.',
 };

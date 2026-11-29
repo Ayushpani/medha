@@ -12,6 +12,7 @@ import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Bundle;
@@ -70,6 +71,32 @@ public class MedhaDevicePlugin extends Plugin {
     private final Map<String, PluginCall> speaking = new HashMap<>();
     private SpeechRecognizer recognizer;
     private PluginCall listenCall;
+    // Waiting for the wake word: the recognizer's start and stop beeps are muted, and always restored.
+    private boolean quietMuted = false;
+
+    private void setQuiet(boolean on) {
+        if (on == quietMuted) return;
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        int dir = on ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE;
+        for (int stream : new int[] { AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_MUSIC }) {
+            try { am.adjustStreamVolume(stream, dir, 0); } catch (Exception ignored) { /* Do Not Disturb can refuse */ }
+        }
+        quietMuted = on;
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        // Leaving the app ends wake-word listening and gives the phone its sounds back.
+        main.post(() -> {
+            if (quietMuted) {
+                if (recognizer != null) recognizer.cancel();
+                if (listenCall != null) { JSObject out = new JSObject(); out.put("text", ""); out.put("cancelled", true); listenCall.resolve(out); listenCall = null; }
+            }
+            setQuiet(false);
+        });
+    }
 
     @Override
     public void load() {
@@ -84,7 +111,7 @@ public class MedhaDevicePlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         if (tts != null) tts.shutdown();
-        main.post(() -> { if (recognizer != null) recognizer.destroy(); });
+        main.post(() -> { if (recognizer != null) recognizer.destroy(); setQuiet(false); });
     }
 
     // ---------- Torch, alarms, timers ----------
@@ -380,6 +407,7 @@ public class MedhaDevicePlugin extends Plugin {
         main.post(() -> {
             if (listenCall != null) { listenCall.reject("cancelled"); listenCall = null; }
             if (recognizer != null) recognizer.destroy();
+            setQuiet(call.getBoolean("quiet", false));
             listenCall = call;
             recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
             recognizer.setRecognitionListener(new RecognitionListener() {
@@ -391,6 +419,7 @@ public class MedhaDevicePlugin extends Plugin {
                 @Override public void onBufferReceived(byte[] buffer) { }
                 @Override public void onEndOfSpeech() { notifyListeners("listenState", state("thinking")); }
                 @Override public void onError(int error) {
+                    setQuiet(false);
                     PluginCall c = listenCall; listenCall = null;
                     if (c == null) return;
                     if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
@@ -400,6 +429,7 @@ public class MedhaDevicePlugin extends Plugin {
                     else c.reject("stt_" + error);
                 }
                 @Override public void onResults(Bundle results) {
+                    setQuiet(false);
                     PluginCall c = listenCall; listenCall = null;
                     if (c == null) return;
                     ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -433,6 +463,7 @@ public class MedhaDevicePlugin extends Plugin {
     public void cancelListening(PluginCall call) {
         main.post(() -> {
             if (recognizer != null) recognizer.cancel();
+            setQuiet(false);
             if (listenCall != null) { JSObject out = new JSObject(); out.put("text", ""); out.put("cancelled", true); listenCall.resolve(out); listenCall = null; }
         });
         call.resolve();

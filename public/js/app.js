@@ -22,6 +22,7 @@ import {
 import { askAgent } from './agent.js';
 import * as device from './device.js';
 import { readUpiQr } from './qr.js';
+import { wakeSupported, startWake, stopWake, wakeRunning } from './wake.js';
 import { $, el, applyI18n, showScreen, screenNow, ICONS, confirmButton } from './ui.js';
 
 let config = { stt: false, llm: false, tts: false, push: false, messages: {} };
@@ -182,7 +183,12 @@ async function say(text, { choices = [], note = '', heard, listen: expectAnswer 
   convo.timing = null;
   if (timing && timing.think == null) timing.think = Date.now() - timing.heardAt;
   const sayAt = Date.now();
-  await speak(text, { rate: state.settings.rate, speech: spoken, onStart: () => recordTiming(timing, sayAt) });
+  convo.speaking = true;
+  try {
+    await speak(text, { rate: state.settings.rate, speech: spoken, onStart: () => recordTiming(timing, sayAt) });
+  } finally {
+    if (id === sayId) convo.speaking = false;
+  }
   if (id !== sayId) return;                        // a newer reply took over while this one was speaking
   if (expectAnswer && handsFree() && !convo.turn && (screenNow() === 'talk' || convo.reminder)) {
     return startListening({ answer: true });
@@ -293,6 +299,7 @@ async function startListening({ answer = false, capture = null } = {}) {
     else { convo.turn.stop(); return; }                                           // a second tap ends the turn
   }
   if (convo.busy) return;
+  stopWake();
   clearTimeout(convo.returnTimer);
   stopSpeaking();
   warmUp();
@@ -1638,6 +1645,36 @@ async function resumeConvo() {
   return say(t('r_resume') + ' ' + r.reply, { choices: r.choices || [], note: r.note, listen: Boolean(r.pending) });
 }
 
+// ---------- Wake word ----------
+// Runs only while it is turned on, the app is on screen, and Medha is neither listening, speaking nor showing a reminder.
+let wakeQuietUntil = 0;
+function wakeShould() {
+  return Boolean(state.setup && state.settings.wakeWord && wakeSupported && document.visibilityState === 'visible'
+    && !convo.turn && !convo.busy && !convo.reminder && !convo.speaking && !convo.fpBusy
+    && screenNow() !== 'onboarding' && Date.now() > wakeQuietUntil);
+}
+function wakeTick() {
+  if (wakeShould()) {
+    if (!wakeRunning()) startWake({ lang: langInfo().speech, onWake: woke, onError: wakeFailed });
+  } else if (wakeRunning()) stopWake();
+  const pill = $('wakePill');
+  if (pill) pill.hidden = !(state.settings.wakeWord && wakeRunning());
+}
+function woke(rest) {
+  wakeQuietUntil = Date.now() + 1500;
+  chime();
+  if (canVibrate()) navigator.vibrate(15);
+  // "Medha, torch jalao": the command came with the name, so do it straight away.
+  if (rest && rest.split(/\s+/).length >= 2) return handleText(rest, { fromVoice: true });
+  return startListening();
+}
+function wakeFailed() {
+  state.settings.wakeWord = false;
+  save();
+  if (screenNow() === 'settings') renderSettings();
+  say(t('r_mic_denied'));
+}
+
 function tick() {
   if (sweepMissed((d) => t('alert_missed', { name: d.med.name, time: d.time }))) renderAll();
   if (convo.reminder || convo.turn || convo.busy || !state.setup) return;
@@ -1682,6 +1719,7 @@ function scheduleSync() {
       log: { [today]: state.log[today] || {} },
       alerts: state.alerts.filter((a) => dateKey(new Date(a.at)) === today),
       events: upcomingEvents().slice(0, 20).map((e) => ({ title: e.title, at: e.at })),
+      tz: new Date().getTimezoneOffset(),   // the server works out "30 minutes late" in the elder's own time
     };
     try { await fetch('/api/family/' + state.familyCode, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); } catch { /* offline */ }
     if (device.nativeReminders) {
@@ -2141,6 +2179,8 @@ async function renderSettings() {
   $('handsFreeInput').checked = state.settings.handsFree !== false;
   $('lockAllInput').checked = Boolean(state.settings.lockAll);
   $('guardAskInput').checked = state.settings.guardAsk !== false;
+  $('wakeWordRow').hidden = !wakeSupported;
+  $('wakeWordInput').checked = Boolean(state.settings.wakeWord);
   $('phoneCalInput').checked = Boolean(state.settings.phoneCalendar);
   $('phoneCalRow').hidden = !device.isNativeApp;
   document.body.classList.toggle('large', state.settings.large);
@@ -2322,6 +2362,7 @@ function wire() {
   $('handsFreeInput').addEventListener('change', (e) => { state.settings.handsFree = e.target.checked; convo.autoMisses = 0; save(); });
   $('lockAllInput').addEventListener('change', (e) => { state.settings.lockAll = e.target.checked; save(); });
   $('guardAskInput').addEventListener('change', (e) => { state.settings.guardAsk = e.target.checked; save(); });
+  $('wakeWordInput').addEventListener('change', (e) => { state.settings.wakeWord = e.target.checked; save(); wakeTick(); });
   $('phoneCalInput').addEventListener('change', async (e) => {
     state.settings.phoneCalendar = e.target.checked;
     save();
@@ -2383,6 +2424,8 @@ async function init() {
   refreshPush(state.deviceId);
   tick();
   setInterval(tick, 15_000);
+  setInterval(wakeTick, 1500);
+  document.addEventListener('visibilitychange', wakeTick);
   setInterval(() => { if (screenNow() === 'home') renderHome(); }, 60_000);
 }
 
