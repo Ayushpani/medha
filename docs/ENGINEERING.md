@@ -50,9 +50,21 @@ turns; sharing location asks who to send it to; a stray "haan" with no question 
 
 **Privacy by where the data lives.** Memories, people and photos stay in the phone's storage. The AI sees only the
 memories relevant to the question and, for people, only whether a number or UPI ID exists (`hasPhone`, `hasUpi`), never
-the number. Private memories are encrypted with AES-GCM under a key derived from the phone's passkey (WebAuthn PRF), so
-they can be read only after a fingerprint (`public/js/lock.js`). The family page receives medicines, today's doses and
-plans, never memories.
+the number. Private memories are encrypted with AES-GCM and the fingerprint is asked every time one is read
+(`public/js/lock.js`). Android's WebView has no WebAuthn, so in the APK the memory key is wrapped by an Android Keystore
+key that opens only after a strong biometric (`BiometricPrompt`, `MedhaDevicePlugin.lockSetup`/`lockOpen`); on the web
+it comes from the passkey (WebAuthn PRF). No readable copy is stored: a secret is found by hashes of its keywords
+(`brain.tagWords`), and a secret said or read out is replaced in the short history the AI sees. The family page receives
+medicines, today's doses and plans, never memories.
+
+**Emergencies skip the questions.** "Emergency, Shreya ko call karo" or "bachao" is checked before anything else, even
+during a note or an open question (`brain.sosCommand`). The person on the elder's SOS list is called at once in the
+Android app; with nobody on the list and two equal matches, Medha asks which instead of guessing (`app.emergencyCall`).
+
+**The phone has the last word on actions.** Only the phone can search contacts, show "which Shreya?" and set a real
+Clock alarm, so when the AI answers a call, message, payment, medicine, alarm or timer with words only, the phone carries
+the command out itself (`app.aiMissed`), and the name used is the one actually said, never a fuller name the AI took
+from earlier turns.
 
 **Free tiers, used carefully.** Groq's free tier allows about 8,000 tokens a minute per model and one request is about
 3,000. `server/llm.js` reads the provider's own retry hint, waits out short limits, and waits for the first free model

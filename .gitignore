@@ -4,3 +4,7 @@ data/
 .DS_Store
 test/e2e/shots/
 test/e2e/speech.wav
+
+# Raw screen recordings: unblurred personal data, never commit
+mp4/
+*.mp4
