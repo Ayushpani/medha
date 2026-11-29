@@ -74,7 +74,8 @@ function limit(perMinute) {
 
 // ---------- Status ----------
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
+const startedAt = Date.now();
+app.get('/api/health', (_req, res) => res.json({ ok: true, upMinutes: Math.round((Date.now() - startedAt) / 60_000) }));
 
 app.get('/api/config', (_req, res) => {
   res.json({
@@ -280,3 +281,15 @@ app.listen(PORT, () => {
   console.log(ttsConfigured ? 'Voice: Sarvam' : 'Voice: phone voice (SARVAM_API_KEY not set)');
   console.log(pushReady() ? 'Push reminders: ready' : 'Push reminders: unavailable');
 });
+
+// Render's free plan stops the server after 15 minutes without incoming requests; the next visitor then waits
+// about a minute. On Render (which sets RENDER_EXTERNAL_URL) the server calls its own public address every
+// 10 minutes. That request comes in through Render like any visitor's, so the server never goes to sleep.
+// GitHub's scheduled workflow stays as a backup, but GitHub often delays or skips scheduled runs.
+const SELF_URL = (process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
+if (SELF_URL && process.env.KEEP_AWAKE !== '0') {
+  setInterval(() => {
+    fetch(SELF_URL + '/api/health', { signal: AbortSignal.timeout(20_000) }).catch(() => {});
+  }, 10 * 60_000).unref();
+  console.log('Keep-awake: pinging ' + SELF_URL + ' every 10 minutes');
+}

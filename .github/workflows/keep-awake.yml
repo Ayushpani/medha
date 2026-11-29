@@ -1,12 +1,12 @@
 name: Keep the server awake
 
-# Render's free web services sleep after 15 minutes without traffic, and the first request after that takes
-# about a minute. During Indian daytime hours this pings the health check every 10 minutes so the app and the
-# Android app answer at once. Set the repository variable MEDHA_API_URL to the server's address.
+# Backup only. The server keeps itself awake on Render (see the end of server.js), because GitHub runs scheduled
+# workflows on a best-effort basis and often delays or skips them. If the server ever does sleep, this wakes it
+# within the hour. Set the repository variable MEDHA_API_URL to the server's address.
 
 on:
   schedule:
-    - cron: '*/10 2-18 * * *'   # 07:30 to 00:30 IST
+    - cron: '7 * * * *'   # hourly, off the top of the hour when GitHub is busiest
   workflow_dispatch:
 
 jobs:
