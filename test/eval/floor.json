@@ -1,0 +1,5 @@
+{
+  "about": "CI fails if the on-phone engine drops below these (npm run eval -- --strict). Raise them as it improves; never lower them to make a change pass.",
+  "development": 0.97,
+  "holdout": 0.9
+}

@@ -6,6 +6,7 @@ on:
 
 jobs:
   test:
+    # Unit and server tests with coverage, and the on-phone engine's accuracy against its floors.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,7 +14,35 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
-      - run: npm test
+      - run: npm run coverage
+      - name: On-phone engine accuracy (development and held-out sets)
+        run: npm run eval -- --strict
+
+  e2e:
+    # The whole app in a real browser, with no keys: onboarding, memories, medicines, payments, calls,
+    # reminders, the fingerprint lock and the voice flow.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - name: Start the server without keys
+        run: |
+          NO_DOTENV=1 node server.js &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 1; done
+      - name: Browser end-to-end tests
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          mkdir -p test/e2e/shots
+          npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: test/e2e/shots/
 
   docker:
     # The judges start the app with docker compose and no keys; this checks exactly that on every push.

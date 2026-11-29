@@ -1,12 +1,15 @@
 {
   "name": "medha",
   "version": "0.1.0",
-  "description": "Voice-first medicine schedule for older Indians: speak the doctor's instructions, confirm by voice, get spoken reminders.",
+  "description": "Voice-first assistant for Indian phones: remembers what you tell it, reminds you on time, and runs the phone, in six languages.",
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "eval": "node scripts/eval-intents.mjs",
+    "coverage": "node --test --experimental-test-coverage test/*.test.js",
+    "e2e": "node test/e2e/run.mjs && node test/e2e/voice-run.mjs"
   },
   "engines": {
     "node": ">=20"

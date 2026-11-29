@@ -1,0 +1,248 @@
+{
+  "engine": "public/js/brain.js classify()",
+  "development": {
+    "total": 83,
+    "correct": 83,
+    "accuracy": 1,
+    "microsPerSentence": 631,
+    "byLanguage": {
+      "hinglish": {
+        "n": 48,
+        "ok": 48
+      },
+      "hi": {
+        "n": 12,
+        "ok": 12
+      },
+      "en": {
+        "n": 13,
+        "ok": 13
+      },
+      "mr": {
+        "n": 6,
+        "ok": 6
+      },
+      "bn": {
+        "n": 2,
+        "ok": 2
+      },
+      "ta": {
+        "n": 2,
+        "ok": 2
+      }
+    },
+    "byIntent": {
+      "save": {
+        "n": 15,
+        "ok": 15
+      },
+      "question": {
+        "n": 6,
+        "ok": 6
+      },
+      "today": {
+        "n": 4,
+        "ok": 4
+      },
+      "medicine": {
+        "n": 4,
+        "ok": 4
+      },
+      "event": {
+        "n": 5,
+        "ok": 5
+      },
+      "call": {
+        "n": 5,
+        "ok": 5
+      },
+      "pay": {
+        "n": 6,
+        "ok": 6
+      },
+      "whatsapp": {
+        "n": 2,
+        "ok": 2
+      },
+      "save_person": {
+        "n": 2,
+        "ok": 2
+      },
+      "delete": {
+        "n": 1,
+        "ok": 1
+      },
+      "secret": {
+        "n": 4,
+        "ok": 4
+      },
+      "device:torch": {
+        "n": 7,
+        "ok": 7
+      },
+      "device:alarm": {
+        "n": 2,
+        "ok": 2
+      },
+      "device:timer": {
+        "n": 2,
+        "ok": 2
+      },
+      "device:open_app": {
+        "n": 3,
+        "ok": 3
+      },
+      "device:play": {
+        "n": 2,
+        "ok": 2
+      },
+      "device:maps": {
+        "n": 7,
+        "ok": 7
+      },
+      "device:battery": {
+        "n": 2,
+        "ok": 2
+      },
+      "device:sos": {
+        "n": 2,
+        "ok": 2
+      },
+      "device:share_location": {
+        "n": 1,
+        "ok": 1
+      },
+      "maybe_save": {
+        "n": 1,
+        "ok": 1
+      }
+    },
+    "misses": []
+  },
+  "holdout": {
+    "total": 50,
+    "correct": 47,
+    "accuracy": 0.94,
+    "microsPerSentence": 173,
+    "byLanguage": {
+      "hinglish": {
+        "n": 25,
+        "ok": 24
+      },
+      "hi": {
+        "n": 7,
+        "ok": 7
+      },
+      "en": {
+        "n": 10,
+        "ok": 9
+      },
+      "mr": {
+        "n": 4,
+        "ok": 3
+      },
+      "bn": {
+        "n": 2,
+        "ok": 2
+      },
+      "ta": {
+        "n": 2,
+        "ok": 2
+      }
+    },
+    "byIntent": {
+      "save": {
+        "n": 9,
+        "ok": 8
+      },
+      "save_person": {
+        "n": 1,
+        "ok": 1
+      },
+      "question": {
+        "n": 4,
+        "ok": 4
+      },
+      "today": {
+        "n": 1,
+        "ok": 1
+      },
+      "medicine": {
+        "n": 2,
+        "ok": 2
+      },
+      "event": {
+        "n": 4,
+        "ok": 3
+      },
+      "call": {
+        "n": 4,
+        "ok": 4
+      },
+      "pay": {
+        "n": 4,
+        "ok": 3
+      },
+      "whatsapp": {
+        "n": 1,
+        "ok": 1
+      },
+      "device:torch": {
+        "n": 5,
+        "ok": 5
+      },
+      "device:alarm": {
+        "n": 2,
+        "ok": 2
+      },
+      "device:timer": {
+        "n": 1,
+        "ok": 1
+      },
+      "device:open_app": {
+        "n": 3,
+        "ok": 3
+      },
+      "device:play": {
+        "n": 1,
+        "ok": 1
+      },
+      "device:maps": {
+        "n": 5,
+        "ok": 5
+      },
+      "device:sos": {
+        "n": 1,
+        "ok": 1
+      },
+      "secret": {
+        "n": 1,
+        "ok": 1
+      },
+      "maybe_save": {
+        "n": 1,
+        "ok": 1
+      }
+    },
+    "misses": [
+      {
+        "lang": "hinglish",
+        "text": "doodhwale ka payment kar do 450 rupaye",
+        "expected": "pay",
+        "got": "maybe_save"
+      },
+      {
+        "lang": "en",
+        "text": "tomorrow at 4 pm I have a meeting at the bank",
+        "expected": "event",
+        "got": "maybe_save"
+      },
+      {
+        "lang": "mr",
+        "text": "chavi kapatat thevli ahe",
+        "expected": "save",
+        "got": "maybe_save"
+      }
+    ]
+  }
+}

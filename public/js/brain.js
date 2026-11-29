@@ -499,10 +499,11 @@ const PLACE_WORDS = /\b(chemist|medical|dawai ki dukaan|pharmacy|hospital|hospit
 
 export function deviceCommand(raw, n = norm(raw), now = new Date()) {
   const r = String(raw || '').toLowerCase();
-  const torchWord = /\b(torch|tourch|tarch|flash ?light|flashlight)\b|टॉर्च/.test(r) || /\b(torch|tarch)\b/.test(n);
+  const torchWord = /\b(torch|tourch|tarch|flash ?light|flashlight)\b|टॉर्च|টর্চ|டார்ச்/.test(r) || /\b(torch|tarch)\b/.test(n);
+  const otherScriptSwitch = /জ্বালাও|জ্বালো|চালু|বন্ধ|ஆன்|ஆஃப்|போடு|அணை|நிறுத்து/.test(r);
   // "Torch almirah mein hai" is a memory, not a command: a command has a switching word.
-  if (torchWord && /\b(jala|jalao|jala do|jalaiye|on|chalu|start|band|bujha|bujhao|off|karo|kar do|kijiye)\b|जला|चालू|बंद|बुझा|ऑन/.test(n + ' ' + r) && !/\b(kahan|kaha|rakh|rakha|rakhi|where)\b/.test(n)) {
-    return { instant: true, action: { type: 'torch', on: !OFF_WORD.test(n) && !OFF_WORD.test(r) } };
+  if (torchWord && (otherScriptSwitch || /\b(jala|jalao|jala do|jalaiye|on|chalu|start|band|bujha|bujhao|off|karo|kar do|kijiye|kar|turn|switch)\b|जला|चालू|बंद|बुझा|ऑन/.test(n + ' ' + r)) && !/\b(kahan|kaha|rakh|rakha|rakhi|where)\b/.test(n)) {
+    return { instant: true, action: { type: 'torch', on: !OFF_WORD.test(n) && !OFF_WORD.test(r) && !/বন্ধ|ஆஃப்|அணை|நிறுத்து/.test(r) } };
   }
   if (/\b(bachao|emergency|sos|madad chahiye|madad karo|madad kijiye)\b|बचाओ|मदद चाहिए|मदद करो/.test(n + ' ' + r)) return { instant: true, action: { type: 'sos' } };
   if (/\b(battery|betri|charge kitna|charging)\b|बैटरी/.test(n + ' ' + r)) return { instant: true, action: { type: 'battery' } };
@@ -526,7 +527,7 @@ export function deviceCommand(raw, n = norm(raw), now = new Date()) {
   // "Sabse paas wala chemist batao", "nazdeek hospital kahan hai", "mandir ka rasta": places outside, so Maps.
   const PLACE = PLACE_WORDS;
   // Hindi, Marathi and English ways of saying "near me" (aaspas, aaspaascha, javal, jawal...).
-  const NEAR = /\b(paas|pass|pas|nazdeek|nazdik|nazadik|najdik|nearby|near|around|aas ?paas\w*|aaspas\w*|as ?pas\w*|javal\w*|jawal\w*|javal\w*|kareeb|karib|rasta|raasta|direction|kaise jaun|kaise jaye|kaise jau|le chalo|maps?)\b/;
+  const NEAR = /\b(paas|pass|pas|nazdeek|nazdik|nazadik|najdik|nearby|near|nearest|closest|around|aas ?paas\w*|aaspas\w*|as ?pas\w*|javal\w*|jawal\w*|javal\w*|kareeb|karib|rasta|raasta|direction|kaise jaun|kaise jaye|kaise jau|le chalo|maps?)\b/;
   const ASK_PLACE = /\b(batao|bata do|bataiye|batayen|dhundho|dikhao|dikhaiye|kahan|kaha|kidhar|le chalo|dhundo|dhoondo|khojo|search|rasta|raasta|direction|kaise|open|kholo|kholiye|khol do|dya|dakhva|dakhav|sanga|show|find|kuthe)\b/;
   // "Chaabi chemist ke paas wali dukaan mein di hai" is a memory, not a search.
   if (PLACE.test(n) && NEAR.test(n) && ASK_PLACE.test(n) && !/\b(rakh|rakha|rakhi|rakhe|di hai|diya|diye)\b/.test(n)) {
@@ -541,7 +542,8 @@ export function deviceCommand(raw, n = norm(raw), now = new Date()) {
   // Weather and news: the answer is on the web, not in memory.
   if (/\b(mausam|weather|barish|baarish|tapman|temperature)\b/.test(n) && !/\b(yaad|rakh|note)\b/.test(n)) return { instant: true, action: { type: 'open_app', app: 'weather' } };
   if (/\b(khabar|khabren|samachar|news)\b/.test(n) && /\b(sunao|batao|dikhao|kya hai|aaj ki|taza|tazaa)\b/.test(n)) return { instant: true, action: { type: 'play', query: 'aaj ki taaza khabar' } };
-  const open = n.match(/^(.+?) (?:kholo|khol do|kholiye|open karo|open kar do|open|chalu karo)$/);
+  const open = n.match(/^(.+?) (?:kholo|khol do|kholiye|open karo|open kar do|open|chalu karo|ughda|ughad|ughada|ughdun de)$/)
+    || n.match(/^(?:please )?(?:open|launch|start) (?:the )?(.+?)(?: app)?$/);
   if (open) return { instant: false, action: { type: 'open_app', app: open[1].trim() } };
   return null;
 }
@@ -573,7 +575,7 @@ export function classify(text, ctx = {}) {
     return { intent: 'pay', target: extractTarget(raw), amount };
   }
 
-  if (/\b(phone|call|fon|kol)\b/.test(n) && /\b(laga|lagao|lagaiye|lagado|karo|kar do|kijiye|milao|milaiye|kar)\b|^call\b/.test(n) && !parsePhone(raw)) {
+  if (/\b(phone|call|fon|kol)\b/.test(n) && /\b(laga|lagao|lagaiye|lagado|karo|kar do|kijiye|milao|milaiye|kar|lav|lava|laav|kara)\b|^call\b/.test(n) && !parsePhone(raw)) {
     return { intent: 'call', target: extractTarget(raw) };
   }
 
@@ -617,8 +619,13 @@ export function classify(text, ctx = {}) {
     const told = /\b(yaad rakh|yaad rakhna|yaad rakho|yaad rahe|note kar|note karo|note kar lo|likh lo|likh lijiye|likh do|save kar|remember)\b/.test(n);
     const kept = /\b(rakha|rakhi|rakhe|rakh diya|rakh di|rakh dee|pada|padi|pade|hai|hain)\b/.test(n)
       && /\b(mein|me|par|pe|paas|upar|neeche|niche|andar|ke peeche|drawer|almirah|almari|alamari|box|dabba|bag|thaila|jeb)\b/.test(n);
+    const keptEn = /\b(is|are|was|were|kept|put|left)\b/.test(n) && /\b(in|on|under|behind|next to|near|inside|beside|on top of)\b/.test(n) && !/^(where|what|when|is|are)\b/.test(n);
+    const keptMr = /\b(thev\w*|ahe|aahe)\b/.test(n) && /\b(javal|javal|madhe|madhye|var|khali|aat)\b/.test(n);
+    const keptOther = /(রাখা আছে|রেখেছি|রাখলাম|আছে)/.test(raw) && /(পাশে|মধ্যে|ভিতরে|উপরে|নিচে|তে\b)/.test(raw)
+      || /(இருக்கு|இருக்கிறது|வைத்தேன்|வச்சிருக்கேன்|வெச்சிருக்கேன்)/.test(raw) && /(பக்கத்தில்|உள்ளே|மேலே|கீழே|இல்)/.test(raw);
+    const lent = amount && /\b(udhaar|udhar|karz|karza|loan|lent|borrowed|liye|diye)\b/.test(n);
     const someoneSaid = /\b(ne kaha|ne bola|ne bataya|bol raha tha|bol rahi thi|keh raha tha|kah raha tha|said)\b/.test(n);
-    const sure = told || kept || Boolean(money) || someoneSaid || isPrivateText(raw);
+    const sure = told || kept || keptEn || keptMr || keptOther || lent || Boolean(money) || someoneSaid || isPrivateText(raw);
     return {
       intent: sure ? 'save' : 'maybe_save',
       text: raw,
