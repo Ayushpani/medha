@@ -73,9 +73,10 @@ export async function setupLock(displayName) {
 }
 
 // Ask for the fingerprint. Resolves to { ok: true, key } (key may be null without PRF) or { ok: false }.
-export async function unlock(lock) {
+// fresh: always ask (reading a secret); otherwise a check from the last two minutes is reused (saving one).
+export async function unlock(lock, { fresh = false } = {}) {
   if (!lock) return { ok: false };
-  if (cachedKey && Date.now() < cachedUntil) return { ok: true, key: cachedKey };
+  if (!fresh && cachedKey && Date.now() < cachedUntil) return { ok: true, key: cachedKey };
   if (lock.native) {
     if (!isNativeApp) return { ok: false };
     try {

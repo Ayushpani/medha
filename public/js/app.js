@@ -454,6 +454,11 @@ async function handleText(text, meta = {}) {
   }
 
   const local = brain.classify(text, { now: new Date() });
+  // A private memory asks for the fingerprint every time, even inside an open session.
+  if (local.intent === 'question') {
+    const priv = matchPrivate(text);
+    if (priv) return revealPrivate(priv);
+  }
   if (['question', 'today'].includes(local.intent) && guardQuestions()) {
     if (!sessionOpen()) return askSessionThen(text, meta);
     session.until = Date.now() + SESSION_MS;
@@ -461,10 +466,6 @@ async function handleText(text, meta = {}) {
 
   // Private things stay on the phone: saving and asking about them never reaches the agent.
   if (local.intent === 'save' && (local.private || state.settings.lockAll)) { hideLastSaid(); return savePrivate(cleanMemoryText(text), local.subject); }
-  if (local.intent === 'question') {
-    const priv = matchPrivate(text);
-    if (priv) return revealPrivate(priv);
-  }
   if (local.intent === 'today' && !(config.llm && navigator.onLine)) return sayToday();
 
   if (!convo.timing) convo.timing = { start: Date.now(), heardAt: Date.now(), stt: null, engine: 'typed' };
@@ -629,7 +630,8 @@ function saveMemory({ text, subject, kind, money }) {
 
 // Opens the phone's own fingerprint / face sheet right after speaking, so nothing needs a tap.
 // Some browsers only allow it after a tap; they refuse within a moment, and then the big button does the same thing.
-// One fingerprint opens Medha for a while: questions and locked memories are then answered without asking again.
+// One fingerprint opens Medha for a while: everyday questions are then answered without asking again. Private
+// memories are never covered by it: each one asks for the fingerprint every time.
 // The session ends after 15 minutes without use, or when the phone was away from the app for 5 minutes.
 const SESSION_MS = 15 * 60_000;
 const session = { until: 0, key: null, hiddenAt: 0 };
@@ -754,16 +756,11 @@ function matchPrivate(query) {
 // A failed check answers "Mujhe yaad nahi" and is recorded, so the elder hears later that someone asked.
 async function revealPrivate(memory) {
   if (!state.lock && !(await lockSupported())) return answerMemory(memory);   // this phone has no fingerprint check
-  if (sessionOpen() && (!memory.enc || session.key)) {
-    let text = memory.text;
-    if (memory.enc) { try { text = await decryptText(session.key, memory.enc); } catch { text = null; } }
-    if (text) { session.until = Date.now() + SESSION_MS; return say(recallLine(memory.updatedAt, text), { secret: true }); }
-  }
   const attempt = async (auto) => {
     const started = Date.now();
     const res = await fingerprint(async () => {
-      if (!state.lock) { state.lock = await setupLock(state.name); save(); }
-      return unlock(state.lock);
+      if (!state.lock) { state.lock = await setupLock(state.name); save(); return unlock(state.lock); }
+      return unlock(state.lock, { fresh: true });
     });
     if (res.busy) return;
     if (!res.ok && auto && (res.quick || Date.now() - started < 800)) return;   // needs a tap: the button is on screen
