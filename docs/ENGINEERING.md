@@ -59,6 +59,15 @@ plans, never memories.
 rather than failing (section 4). The Render free server keeps itself awake by calling its own public address every
 10 minutes (`server.js`), because GitHub's scheduled workflows are best-effort.
 
+**Notes: dictate first, tidy once.** While a note is dictated, every sentence is stored as a raw line on the phone and
+nothing is spoken back, so the person can keep talking. On "bas", one AI call (`server/notes.js`) turns the lines into
+points or a hisaab table; `cleanNote` keeps only that shape and rejects negative or non-numeric amounts. If the AI is
+off or slow, `localNote` in `public/js/notes.js` builds the same table on the phone ("Ramesh ne 300 diye" flips the
+direction because of "ne"). The PDF is drawn on a canvas, so Devanagari, Bengali and Tamil shape with the phone's own
+fonts, and written as JPEG pages into a minimal PDF with a correct cross-reference table (tested byte by byte in
+`test/notes.test.js`). In the Android app, `shareFile` hands the file to WhatsApp through a `FileProvider` with the
+contact's chat preselected, and falls back to the share sheet.
+
 ## 3. Accuracy of the on-phone engine
 
 `npm run eval` scores `classify()` on labelled sentences (`test/eval/`). The development set was used to improve the

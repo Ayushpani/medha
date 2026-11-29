@@ -1,41 +1,136 @@
-# Medha
+<div align="center">
 
-**A voice assistant for Indian phones that remembers what you tell it, reminds you on time, and runs the phone for you, in your own language.**
-Built first for older people, for whom the smartphone is hardest; it works for anyone.
+# Medha · मेधा
 
-*Medha* (Sanskrit, मेधा) is the mind's power to hold and recall what it has learned.
+### Talk to your phone in your own language. It remembers, it reminds, and it does the task.
+
+**A voice-first assistant for Indian phones, built first for the 149 million Indians over 60, and usable by anyone the smartphone leaves behind.**
+
+[**Live web app**](https://medha-o2lh.onrender.com) · [**Android APK**](https://github.com/Ayushpani/medha/releases/latest/download/Medha.apk) · [**Engineering notes**](docs/ENGINEERING.md) · `docker compose up` (no keys)
 
 Scaler x Wispr Flow hackathon *India Runs on Voice* · Theme: **Everyday access for all**
 
-| | |
-|---|---|
-| **Live web app** | https://medha-o2lh.onrender.com (works in Chrome on any phone or computer) |
-| **Android app** | [Download Medha.apk](https://github.com/Ayushpani/medha/releases/latest/download/Medha.apk) (built by CI on every push) |
-| **Run it yourself** | `docker compose up` (no keys needed) |
-| **Engineering notes** | [docs/ENGINEERING.md](docs/ENGINEERING.md): architecture, decisions, measured accuracy and speed |
+<img src="docs/medha-turn.svg" alt="Animated diagram of one Medha conversation turn: speak, hear, decide, check, act, reply" width="100%">
+
+</div>
+
+*Medha* (Sanskrit, मेधा) is the mind's power to hold and recall what it has learned.
 
 ---
+
+## Contents
+
+1. [The problem, in numbers](#1-the-problem-in-numbers)
+2. [Who Medha is for](#2-who-medha-is-for)
+3. [The idea](#3-the-idea)
+4. [See it](#4-see-it)
+5. [What is built](#5-what-is-built)
+6. [What makes Medha different](#6-what-makes-medha-different)
+7. [Architecture](#7-architecture)
+8. [Safety and privacy](#8-safety-and-privacy)
+9. [Measured results](#9-measured-results)
+10. [Try it in two minutes](#10-try-it-in-two-minutes)
+11. [Quick start and configuration](#11-quick-start-and-configuration)
+12. [The Android app](#12-the-android-app)
+13. [Testing](#13-testing)
+14. [Limitations](#14-limitations)
+15. [Impact and path to scale](#15-impact-and-path-to-scale)
+16. [Project structure](#16-project-structure)
+17. [Sources](#17-sources)
 
 ## At a glance
 
 | | |
 |---|---|
-| **Problem** | India has about 149 million people over 60 (UNFPA India Ageing Report 2023). Most own a smartphone and use very little of it: every task needs an interface they do not know. |
-| **Solution** | One voice conversation that remembers (where things are kept, money, what people said), reminds (medicines with photos, visits, bills) and acts (torch, alarms, calls, WhatsApp, UPI, Maps, YouTube, any app). |
-| **Languages** | Hindi, Hinglish, English, Marathi, Bengali, Tamil, for both the screen and speech; replies follow the language being spoken. |
-| **Platforms** | Web app (PWA) and a native Android app from the same code, with a native plugin for what a web page cannot do. |
-| **Works offline** | An on-phone engine understands common requests in about 0.3 ms with no internet and no keys. Cloud speech, AI and voice improve it when available. |
-| **Measured** | On-phone engine **94%** correct on a held-out set of 50 new sentences; live AI reply **0.98 s** median; **53** automated tests plus browser end-to-end tests on every push. |
+| **Problem** | India is ageing fast: 149 million people over 60 today, 347 million by 2050. Most live in a home with a smartphone, but every task on it (a reminder, a payment, a note) needs an interface in a language and a layout they never learned. About half of older patients with chronic disease do not take their medicines as prescribed. |
+| **Solution** | One spoken conversation that **remembers** (where things are kept, money owed, what people said), **reminds** (medicines with photos, visits, bills) and **acts** (alarms, calls, WhatsApp, UPI, Maps, YouTube, notes and hisaab as PDF, any app by name). |
+| **Who** | Older people first; also anyone more fluent in speaking than in typing or English. A family page and missed-dose alerts bring in the children who live away. |
+| **Languages** | Hindi, Hinglish, English, Marathi, Bengali, Tamil, for both the screen and speech. Replies follow the language being spoken. These cover the mother tongue of about 64% of Indians (Census 2011). |
+| **Platforms** | Web app (installable PWA) and a native Android app from the same code, with a native plugin for what a web page cannot do. |
+| **Works offline** | An on-phone engine understands common requests in about 0.3 ms with no internet and no keys. Cloud speech, AI and voice make it better when available. |
+| **Proof** | On-phone engine **94%** correct on 50 held-out sentences in six languages; live AI reply **0.98 s** median; **61** automated tests plus browser end-to-end tests on every push; live on the web and as an APK. |
 
-## What makes Medha different
+---
 
-1. **It does things on the phone, not just talk.** Alarms in the Clock app, direct calls, opening any installed app by name, the torch, contacts, the phone's calendar (which syncs to Google Calendar), and reminders that **speak aloud on a locked phone**.
-2. **It remembers everyday life, not only medicines.** "Locker ki chaabi almirah mein hai", "doodhwale ko 600 dene hain", "beta bol raha tha electrician guruvaar ko aayega". Then "chaabi kahan hai?" is answered with when it was told.
-3. **It never acts on a mishearing.** A number or UPI ID heard by speech recognition is read back digit by digit before it is saved; "galat hai" replaces it inside the same conversation instead of starting over. Money always leaves through the person's own UPI app and PIN.
-4. **It keeps family in the loop without watching.** A family page shows medicines and plans (never memories) and sends a **push alert when a dose is skipped or 30 minutes late**, checked by the server even if the elder's phone is off.
-5. **It is honest about its limits and measures itself.** Every cloud piece has an on-phone fallback, accuracy is measured on sentences the rules were never tuned on, and the limits are written down (see [Limitations](#limitations)).
+## 1. The problem, in numbers
 
-## What is built
+Every figure below has a source in [Sources](#17-sources).
+
+| Fact | Number | Source |
+|---|---|---|
+| Indians aged 60 and over, 2022 | **149 million** (10.5% of the population) | UNFPA and IIPS, India Ageing Report 2023 |
+| Projected for 2050 | **347 million** (20.8%); the 80+ group grows by 279% | India Ageing Report 2023 |
+| When the elderly outnumber children aged 0 to 14 | **2046** | India Ageing Report 2023 |
+| Households with at least one smartphone, 2025 | **85.5%** | MoSPI, Comprehensive Modular Survey: Telecom 2025 |
+| People aged 15+ who used the internet in the last three months | **70%** overall; women **63.1%**, men **76.7%** | CMS: Telecom 2025 |
+| Indians who speak English at any level | about **10.6%**; Hindi is the mother tongue of **43.6%** | Census of India 2011 |
+| Rural elderly with hypertension and diabetes who do not take medicines as prescribed | **55.6%** | Jeyalakshmi et al., *Patient Preference and Adherence*, 2023 |
+| Average adherence to medicines for chronic disease, adults in India | **51%** | WHO SAGE-2 secondary analysis |
+| Adults over 60 living alone | **5.7%**; women **9.0%**, men **2.6%** | LASI Wave 1 (2017–18) |
+
+**What this means.** The phone is already in the house. The gap is not access to a device, it is access to what the device can do. A smartphone asks for typing, English menus, small buttons, and memory of where each feature lives. People who speak comfortably but read slowly, or read only their own script, are shut out of reminders, payments, notes and calendars that everyone else uses daily.
+
+Three costs follow:
+
+1. **Health.** Missed and doubled doses. In the study above, more than half of rural elderly patients with two chronic diseases were not adherent, and memory, vision and education were all significantly associated with non-adherence. Those are exactly the barriers a spoken, photo-backed reminder removes.
+2. **Independence.** Small daily things (where the locker key is, how much the milkman is owed, when the electrician comes) are kept in memory, and slip. Each slip means calling a son or daughter.
+3. **Worry for the family.** Children living in another city cannot see whether a parent took the evening tablet, so they call to ask, every day.
+
+## 2. Who Medha is for
+
+### Size of the opportunity (estimates, with the arithmetic shown)
+
+| Group | Estimate | How it is derived |
+|---|---|---|
+| Older Indians in a home with a smartphone | **about 127 million** | 149 million aged 60+ × 85.5% of households owning a smartphone. Assumes older people's homes own smartphones at the national rate; an approximation, not a survey figure. |
+| By 2050 | **about 297 million** | 347 million × 85.5%, holding today's ownership rate (likely an underestimate as ownership rises). |
+| People aged 15+ not using the internet | **30%** of adults | CMS: Telecom 2025; the gap is widest for women and in rural areas. |
+| People reached by Medha's six languages | **about 64%** by mother tongue | Census 2011 mother-tongue shares: Hindi 43.6%, Bengali 8.0%, Marathi 6.9%, Tamil 5.7%; Hinglish and English widen the reach further. |
+
+### Primary, secondary and wider users
+
+The three people below are illustrative, built from the data above; they are not real users.
+
+| | Who | What they need | What Medha does |
+|---|---|---|---|
+| **Primary** | **Kamla ji, 68**, Pune. Speaks Marathi and Hindi, reads slowly. Takes a BP and a sugar tablet. Her son works in Bengaluru. | Take the right tablet at the right time; remember where things are; pay the milkman; call her son without searching contacts. | Spoken reminders even on a locked phone, with a photo of the strip; "chaabi kahan hai?"; UPI by mobile number with a read-back; "Rohit ko phone lagao". |
+| **Secondary** | **Rohit, 38**, her son, in another city. | Know that his mother is fine without calling every day. | A family page with her medicines and today's doses, and a push alert when a dose is skipped or 30 minutes late. He never sees her private memories. |
+| **Wider** | **Ramesh, 45**, a contractor. Fluent in Hinglish, slow at typing, keeps money accounts with many people. | Keep a hisaab while talking to people, and send it. | "Hisaab likho", one line per entry, "bas": a table with totals and who owes whom, sent as a PDF on WhatsApp. |
+| **Wider** | Anyone who prefers speaking: people with low vision, low literacy, tremor or arthritis, or who read only their own script. | Use the phone without menus. | The same conversation; every button is also a sentence. |
+
+**Why older people first.** They have the largest gap between what the phone can do and what they can make it do, the highest stakes (medicines), and the group grows fastest: 134% by 2050 against 18% for the population overall (India Ageing Report 2023). A design that works for them works for everyone else.
+
+## 3. The idea
+
+**One conversation instead of many apps.** The person speaks the way they would speak to a family member. Medha:
+
+- **Remembers** what it is told and answers later, with when it was told.
+- **Reminds** at the right time, by voice, and asks if it was done.
+- **Does** the task on the phone, and asks for a yes before anything that cannot be undone.
+- **Checks** what it heard. Numbers and names are read back; "galat hai" corrects them in the same conversation.
+- **Keeps the family in the loop** without giving them access to private life.
+
+```mermaid
+flowchart LR
+    A["Bolna<br/>(speak)"] --> B["Yaad rakhna<br/>(remember)"]
+    A --> C["Yaad dilana<br/>(remind)"]
+    A --> D["Kaam karna<br/>(act on the phone)"]
+    B --> E["Poochne par batana<br/>(recall)"]
+    C --> F["Family alert<br/>if a dose is missed"]
+    D --> G["Read back, then a yes<br/>before calls and money"]
+```
+
+## 4. See it
+
+Real screens from the live app (Hinglish, sample data).
+
+| Today at a glance | Asking where something is | A medicine read back | Hisaab by voice | Sharing it | The family page |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screens/home.png" width="150" alt="Home screen with today's medicines and a visit"> | <img src="docs/screens/recall.png" width="150" alt="'chashma kahan rakha hai?' answered: Chashma TV ke paas hai"> | <img src="docs/screens/medicine.png" width="150" alt="Thyronorm read back for a yes"> | <img src="docs/screens/hisaab.png" width="150" alt="A hisaab table with totals and balances"> | <img src="docs/screens/share.png" width="150" alt="Sending the hisaab to Ankita on WhatsApp"> | <img src="docs/screens/family.png" width="150" alt="The family page with medicines and plans"> |
+
+A three-minute demo video is linked from the submission.
+
+## 5. What is built
 
 Every line below is implemented and can be checked in the named file.
 
@@ -59,7 +154,13 @@ Every line below is implemented and can be checked in the named file.
 - [x] WhatsApp messages prepared with the text filled in — `public/js/actions.js`
 - [x] UPI: pay by mobile number (copied, UPI app opened), by UPI ID (app opens with payee and amount filled), or by scanning a shop's QR; scam caution for new payees and a second yes above 2,000 rupees — `public/js/app.js` (`doPay`), `public/js/qr.js`
 - [x] Import people from the phone's contacts — `MedhaDevicePlugin.java` (`allContacts`)
-- [x] Notes by voice: "note le lo" or "hisaab likho", speak line by line, "bas" to finish. Saved as points or as a hisaab table (who, for what, gave, got, who owes whom), read aloud, and shared on WhatsApp as a message or a PDF. In the Android app the PDF opens straight in that person's WhatsApp chat — `public/js/notes.js`, `server/notes.js`, `MedhaDevicePlugin.java` (`shareFile`)
+
+**Notes and hisaab**
+- [x] "Note le lo" or "hisaab likho", speak line by line, "pichla hata do" to remove a line, "bas" to finish — `public/js/notes.js`
+- [x] Tidied by one AI call into points, or a hisaab table (who, for what, gave, got) with totals and who owes whom; the phone has its own parser when the AI is off — `server/notes.js`, `public/js/notes.js` (`localNote`)
+- [x] Saved under Yaadein → Notes, read aloud on request ("hisaab padh ke sunao")
+- [x] A PDF drawn on the phone (every Indian script shapes correctly), with no PDF library — `public/js/notes.js` (`drawPages`, `pdfFromPages`)
+- [x] "Ankita ko bhej do": on Android, WhatsApp opens in Ankita's chat with the PDF attached; on the web, as a formatted message or through the share sheet — `MedhaDevicePlugin.java` (`shareFile`)
 
 **Talk**
 - [x] Hands-free: after each question Medha listens for the answer by itself — `public/js/app.js` (`say`)
@@ -70,9 +171,188 @@ Every line below is implemented and can be checked in the named file.
 
 **Family**
 - [x] Read-only family page with medicines, today's doses and plans — `public/family.html`, `public/js/family.js`
-- [x] Push alerts to family phones for skipped or late doses, in the elder's language — `server/family-alerts.js`
+- [x] Push alerts to family phones for skipped or late doses, in the elder's language and time zone, checked by the server even when the elder's phone is off — `server/family-alerts.js`
 
-## Try it in two minutes
+## 6. What makes Medha different
+
+1. **It does things on the phone, not just talk.** Alarms in the Clock app, direct calls, any installed app by name, contacts, the phone's calendar, notes as PDF to a WhatsApp chat, and reminders that **speak aloud on a locked phone**.
+2. **It remembers everyday life, not only medicines.** "Locker ki chaabi almirah mein hai", "doodhwale ko 600 dene hain", "beta bol raha tha electrician guruvaar ko aayega". Then "chaabi kahan hai?" is answered with when it was told.
+3. **It never acts on a mishearing.** A number or UPI ID heard by speech recognition is read back digit by digit before it is used; "galat hai" replaces it in the same conversation. Money always leaves through the person's own UPI app and PIN.
+4. **It keeps family in the loop without watching.** The family page shows medicines and plans, never memories, and sends a **push alert when a dose is skipped or 30 minutes late**.
+5. **It works without the cloud.** The on-phone engine handles common requests in 0.3 ms with no internet; every cloud step has a fallback.
+6. **It measures itself.** Accuracy is measured on sentences the rules were never tuned on; speed is measured on the live server; the limits are written down.
+
+**Design choices compared with common patterns**
+
+| Common pattern in phone apps | Medha's choice | Why |
+|---|---|---|
+| A form per task (reminder app, payment app, notes app) | One conversation for all tasks | No menus to learn |
+| English-first interface | Six Indian languages; replies follow the spoken language | 89% of Indians do not speak English |
+| One command, one answer | Multi-turn: asks for what is missing, keeps the thread until the task is done | Real requests are incomplete ("Ankita ko paise bhejne hain") |
+| Acts on what it heard | Reads back numbers and names; asks for a yes before calls and money | Speech recognition makes mistakes; money cannot be recalled |
+| Needs the internet | On-phone engine first, cloud when it helps | Patchy networks; privacy |
+| Family monitoring sees everything | Family sees medicines and plans only | Dignity and privacy of the elder |
+
+## 7. Architecture
+
+### System
+
+```mermaid
+flowchart TB
+    subgraph Phone["Phone: web app (PWA) or Android app, same code"]
+        UI["Talk screen<br/>thread, choices, mic"]
+        WAKE["Wake word<br/>wake.js"]
+        VOICE["Listen and speak<br/>voice.js"]
+        ENGINE["On-phone engine<br/>brain.js, parser.js<br/>0.3 ms, offline"]
+        CONVO["Conversation<br/>app.js: questions, read-backs,<br/>corrections, reminders"]
+        NOTES["Notes and hisaab<br/>notes.js: PDF on canvas"]
+        STORE[("On-phone storage<br/>memories, people, medicines,<br/>notes, photos")]
+        LOCK["Fingerprint lock<br/>AES-GCM, WebAuthn PRF"]
+        DEVICE["Phone controls<br/>device.js"]
+        NATIVE["MedhaDevice plugin (Android)<br/>alarms, calls, contacts, calendar,<br/>spoken reminders, share PDF"]
+    end
+    subgraph Server["Server: Node 20 + Express"]
+        STT["/api/transcribe<br/>Sarvam saaras:v4 → Groq Whisper"]
+        AGENT["/api/agent<br/>AI plan + sanitizePlan"]
+        NOTEAPI["/api/note<br/>points or hisaab table"]
+        TTS["/api/tts<br/>Sarvam bulbul:v3"]
+        LLM["llm.js<br/>Groq: 3 models → Sarvam-105b<br/>→ OpenRouter → any OpenAI API<br/>rate-limit aware"]
+        FAM["/api/family<br/>family page data"]
+        ALERTS["family-alerts.js<br/>missed-dose check every minute"]
+        PUSH["/api/push<br/>web push, VAPID"]
+    end
+    FAMILY["Family member's phone"]
+
+    UI --> VOICE --> STT
+    WAKE --> VOICE
+    UI --> CONVO --> ENGINE
+    CONVO -->|"only when the AI adds something"| AGENT --> LLM
+    NOTES --> NOTEAPI --> LLM
+    CONVO --> TTS
+    CONVO --> STORE
+    STORE --- LOCK
+    CONVO --> DEVICE --> NATIVE
+    CONVO -->|"medicines, doses, plans only"| FAM
+    FAM --> ALERTS --> PUSH --> FAMILY
+```
+
+### One turn, step by step
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P as Person
+    participant A as Medha app (phone)
+    participant E as On-phone engine
+    participant S as Server
+    participant AI as AI (Groq → Sarvam)
+    P->>A: "Ankita ko 100 rupaye bhejne hain"
+    A->>S: audio
+    S-->>A: text + language (Sarvam saaras:v4)
+    A->>E: classify
+    E-->>A: secret? phone control? confident?
+    alt confident on the phone
+        A->>A: act at once (0.3 ms)
+    else needs understanding
+        A->>S: sentence + only the relevant memories
+        S->>AI: instructions + context
+        AI-->>S: reply + actions (JSON)
+        S->>S: sanitizePlan: fixed schema, at most 6 actions
+        S-->>A: validated plan
+    end
+    A->>P: "Ankita ka mobile number boliye"
+    P->>A: "98765 43210"
+    A->>P: "9 8 7 6 5, 4 3 2 1 0. Sahi hai?"
+    P->>A: "haan"
+    A->>A: open the UPI app, number copied
+    Note over P,A: Money leaves only through the person's UPI app and PIN
+```
+
+### How each request is routed
+
+```mermaid
+flowchart TD
+    T["Sentence heard"] --> S1{"PIN, OTP, password?"}
+    S1 -->|yes| R1["Refuse on the phone<br/>never stored or sent"]
+    S1 -->|no| S2{"Dictating a note?"}
+    S2 -->|yes| R2["Add a line / undo / finish"]
+    S2 -->|no| S3{"Answer to a pending question?"}
+    S3 -->|yes| R3["Fill the missing value<br/>read back, correct in place"]
+    S3 -->|no| S4{"Phone control or private memory?"}
+    S4 -->|yes| R4["On-phone engine acts at once<br/>private memories stay on the phone"]
+    S4 -->|no| S5{"Online and AI configured?"}
+    S5 -->|no| R5["On-phone engine answers"]
+    S5 -->|yes| R6["AI plan, validated twice<br/>then a yes for calls and money"]
+```
+
+### Fallbacks at every step
+
+| Step | First choice | Fallback | With no keys or no internet |
+|---|---|---|---|
+| Speech to text | Sarvam `saaras:v4` (Indian languages; the person's own names sent as key terms) | Groq `whisper-large-v3-turbo` | The phone's or browser's recogniser |
+| Understanding | Groq `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | Sarvam `sarvam-105b`, OpenRouter, any OpenAI-compatible API | On-phone engine |
+| Voice | Sarvam `bulbul:v3` | — | The phone's own voice |
+| Notes | AI tidies into points or a table | — | On-phone hisaab parser |
+| Reminders | Android alarm + spoken service | Web push | Medha's own timer while open |
+
+The AI fallback reads each provider's own retry hint, waits up to 2 seconds on the same model, and when every model is cooling down, waits for the soonest one instead of failing (`server/llm.js`).
+
+### Key decisions
+
+| Decision | Alternative considered | Why this one |
+|---|---|---|
+| On-phone engine before the AI | Send everything to the AI | Speed (0.3 ms vs about 1 s), works offline, private memories and secrets never leave the phone, free |
+| The AI returns actions in a fixed schema, validated on the server and again on the phone | Let the AI call tools freely | The AI's output is untrusted input; nothing it says can send money or messages by itself |
+| Memories stored on the phone | A cloud database | Privacy by default; no account needed; the server has nothing to leak |
+| PDF drawn on a canvas and written as JPEG pages | A PDF library with embedded fonts | Devanagari, Bengali and Tamil shape correctly with the phone's own fonts; no dependency |
+| One codebase for web and Android, plus a native plugin | Two apps | One conversation engine; native only where a web page cannot reach |
+| Free-tier providers with a rate-limit aware chain | One paid provider | Runs at zero cost; a benchmark proved the chain under load |
+
+More detail: [docs/ENGINEERING.md](docs/ENGINEERING.md).
+
+## 8. Safety and privacy
+
+| Concern | How it is handled |
+|---|---|
+| Where data lives | Memories, people, medicines, notes and photos are stored on the phone. The server has no memory store. |
+| What the AI sees | Only the memories relevant to the current sentence; for people, only whether a number or UPI ID exists, never the number. Private memories are never sent. |
+| The AI's output | Treated as untrusted: unknown actions dropped, at most six, memories changed only by ids the phone sent, payments only with a well-formed UPI ID or number — `server/agent.js` (`sanitizePlan`), tested in `test/agent-sanitize.test.js` |
+| Private memories | AES-GCM, key from the fingerprint check (WebAuthn PRF). A failed check is reported to the owner later. |
+| Secrets | PINs, OTPs, passwords and CVVs are detected on the phone and refused. |
+| Irreversible actions | Calls, messages and payments are prepared and need a spoken or tapped yes. Payments finish in the person's UPI app with their PIN. Sharing location asks who to send it to. WhatsApp always needs the person's own tap on send. |
+| Mishearing | Numbers, UPI IDs and medicines are read back before they are used; "galat hai" corrects them in place. |
+| Doing only what was asked | Every AI action must come from the current sentence, never from earlier turns. |
+| Family view | Medicines, today's doses, plans and alerts. Never memories, notes or contacts. |
+| Medical scope | Medha repeats instructions and reminds. It never gives medical advice or changes a dose. |
+| API keys | On the server only, never in the browser or the APK. |
+| Abuse | Per-IP rate limits on every API route; only the app's own origins may call the API. |
+
+## 9. Measured results
+
+All numbers come from scripts in this repository and can be re-run.
+
+**Accuracy of the on-phone engine** (`npm run eval`). The development set was used to improve the rules; the held-out set was written afterwards and never used to change them. CI fails if accuracy drops below 97% (development) or 90% (held-out).
+
+| Set | Sentences | Correct | Hinglish | Hindi | English | Marathi | Bengali | Tamil |
+|---|---|---|---|---|---|---|---|---|
+| **Held-out** | 50 | **94.0%** | 96% | 100% | 90% | 75% | 100% | 100% |
+| Development | 83 | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+
+**Speed on the live server** (`node scripts/bench.mjs`; free Render instance in Singapore, measured from India, 20 AI requests at about 27 a minute):
+
+| Step | Median | Slowest 10% |
+|---|---|---|
+| Phone controls (on-phone engine) | 0.3 ms | — |
+| Network round trip | 78 ms | 249 ms |
+| Understanding (AI) | 0.98 s | 4.6 s, while waiting out a free-tier rate limit |
+| Voice (Sarvam) | 0.23 s | 2.3 s |
+| Speech to text, 19.5 s of audio | 1.0 s | 1.1 s |
+
+**Reliability under load.** The same benchmark found 9 of 15 AI requests failing under the free Groq limits. The fallback was rebuilt to respect each provider's retry hint; afterwards 20 of 20 succeeded ([commit](https://github.com/Ayushpani/medha/commit/5981b88)).
+
+**Tests.** 61 unit and server tests; line coverage 94% for the on-phone engine, 97% for the medicine parser and the family alerts, 84% for the AI client; browser end-to-end tests of the whole app with no keys; a docker build. All run in CI on every push. Raw results: [`docs/eval-results.json`](docs/eval-results.json), [`docs/benchmarks.json`](docs/benchmarks.json).
+
+## 10. Try it in two minutes
 
 Open the [live app](https://medha-o2lh.onrender.com) in Chrome, pick a language and tap **Shuru karein**. Tap **Try with sample data** for a ready-made day, or start empty. Tap the mic and speak, or tap **Likh kar batayein** to type: typing runs the same conversation.
 
@@ -90,31 +370,7 @@ Open the [live app](https://medha-o2lh.onrender.com) in Chrome, pick a language 
 
 **Settings → Abhi ek reminder dikhayein** shows a reminder at once. Open the family link from Settings in another tab to see the family view.
 
-## Measured results
-
-All numbers come from scripts in this repository ([details](docs/ENGINEERING.md)).
-
-**Accuracy of the on-phone engine** (`npm run eval`). The development set was used to improve the rules; the held-out set was written afterwards and never used to change them.
-
-| Set | Sentences | Correct | Hinglish | Hindi | English | Marathi | Bengali | Tamil |
-|---|---|---|---|---|---|---|---|---|
-| **Held-out** | 50 | **94.0%** | 96% | 100% | 90% | 75% | 100% | 100% |
-| Development | 83 | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
-
-**Speed on the live server** (`node scripts/bench.mjs`, free Render instance in Singapore, measured from India, 20 AI requests at about 27 a minute):
-
-| Step | Median | Slowest 10% |
-|---|---|---|
-| Phone controls (on-phone engine) | 0.3 ms | — |
-| Understanding (AI) | 0.98 s | 4.6 s, while waiting out a free-tier rate limit |
-| Voice (Sarvam) | 0.23 s | 2.3 s |
-| Speech to text, 19.5 s of audio | 1.0 s | 1.1 s |
-
-The same benchmark found 9 of 15 AI requests failing under the free Groq limits before the fallback was made rate-limit aware; after the fix, 20 of 20 succeeded ([commit](https://github.com/Ayushpani/medha/commit/5981b88)).
-
-**Tests** (`npm test`, `npm run coverage`, `npm run e2e`): 61 unit and server tests; line coverage 94% for the on-phone engine, 97% for the medicine parser and the family alerts, 84% for the AI client; browser end-to-end tests of the whole app with no keys. All run in CI on every push.
-
-## Quick start
+## 11. Quick start and configuration
 
 **Web app, one command, no keys**
 
@@ -126,48 +382,19 @@ Open http://localhost:3000 in Chrome. Everything works with no keys, using the o
 
 **Android app.** Install [Medha.apk](https://github.com/Ayushpani/medha/releases/latest/download/Medha.apk) and allow installing from this source when asked. It talks to the live server.
 
-**Keys (optional).** Copy `.env.example` to `.env` and add any of the keys in [Configuration](#configuration).
+**Keys (optional).** Copy `.env.example` to `.env` (git-ignored) and add any of these. **Settings → Technical details** shows what is connected.
 
-## How it works
+| Variable | Adds | Without it |
+|---|---|---|
+| `SARVAM_API_KEY` | Speech to text, Indian-language voices, the Sarvam AI fallback (several keys may be comma-separated) | Browser or phone speech and voice |
+| `GROQ_API_KEY`, `GROQ_MODELS` | The AI on Groq, and Groq Whisper speech to text | The next provider, or the on-phone engine |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODELS` | OpenRouter models in the fallback chain | The next provider |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Any OpenAI-compatible API, tried last | The on-phone engine |
+| `WISPR_API_KEY` | Wispr Flow streaming speech to text (needs partner API access) | Not used |
+| `PORT`, `DATA_DIR` | Server port and data folder | `3000`, `./data` |
+| `KEEP_AWAKE` | `0` turns off the server's self-ping on Render | Pings every 10 minutes |
 
-```
- Phone: web app or Android app (same code)                      Server: Node 20, Express
- ┌──────────────────────────────────────────────────┐           ┌─────────────────────────────────────────────┐
- │ hear     cloud speech to text, or phone's own     │   HTTPS   │ /api/transcribe  Sarvam saaras:v4 → Groq     │
- │          wake word "Medha"                        │ ────────► │ /api/agent       Groq (3 models) → Sarvam    │
- │ decide   on-phone engine first (0.3 ms):          │           │                  rate-limit aware fallback   │
- │          secrets refused, phone controls run now  │           │                  every action validated      │
- │          AI only when it adds something           │           │ /api/tts         Sarvam bulbul:v3            │
- │ act      MedhaDevice native plugin (Android)      │           │ /api/family/*    family page, missed-dose    │
- │ store    everything stays on the phone            │           │                  alerts (checked every min)  │
- │ speak    Sarvam voice, or the phone's own voice   │           │ /api/push/*      web push reminders          │
- └──────────────────────────────────────────────────┘           └─────────────────────────────────────────────┘
-```
-
-A turn: the person speaks → text and language come back → the on-phone engine handles secrets and phone controls at once → otherwise the sentence and only the relevant memories go to the AI, which returns a reply and structured actions → the server validates every action against a fixed schema, the phone checks it again and asks for a yes where it matters → the reply is spoken, and if it was a question, Medha listens for the answer.
-
-| Step | First choice | Fallback | With no keys |
-|---|---|---|---|
-| Speech to text | Sarvam `saaras:v4` (Indian languages, the person's own names as key terms) | Groq `whisper-large-v3-turbo` | the phone's or browser's recogniser |
-| Understanding | Groq `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | Sarvam `sarvam-105b`, OpenRouter, any OpenAI-compatible API | on-phone engine |
-| Voice | Sarvam `bulbul:v3` | — | the phone's own voice |
-
-## Privacy and safety
-
-| Concern | How it is handled |
-|---|---|
-| Where data lives | Memories, people, medicines and photos are stored on the phone. The server has no memory store. |
-| What the AI sees | Only the memories relevant to the question; for people, only whether a number or UPI ID exists, never the number itself. Private memories are never sent. |
-| The AI's output | Treated as untrusted: unknown actions dropped, at most six, memories changed only by ids the phone sent, payments only with a well-formed UPI ID or number — `server/agent.js` (`sanitizePlan`), tested in `test/agent-sanitize.test.js` |
-| Private memories | AES-GCM, key from the fingerprint check (WebAuthn PRF). Questions about the person's life wait for the fingerprint if a lock is set; a failed check is reported to the owner later. |
-| Secrets | PINs, OTPs, passwords and CVVs are detected on the phone and refused. |
-| Irreversible actions | Calls, messages and payments are prepared and need a spoken or tapped yes. Payments finish in the person's UPI app with their PIN. Sharing location asks who to send it to. |
-| Doing only what was asked | Every AI action must come from the current sentence, never from earlier turns. |
-| Family view | Medicines, today's doses, plans and alerts. Never memories or contacts. |
-| API keys | On the server only, never in the browser or the APK. |
-| Abuse | Per-IP rate limits on every API route; only the app's own origins may call the API. |
-
-## The Android app
+## 12. The Android app
 
 The web app is wrapped with [Capacitor](https://capacitorjs.com) and extended with a native plugin, [`MedhaDevicePlugin.java`](android/app/src/main/java/in/medha/app/MedhaDevicePlugin.java), for what a web page cannot do.
 
@@ -179,39 +406,25 @@ The web app is wrapped with [Capacitor](https://capacitorjs.com) and extended wi
 | Contacts | Search by the name said; import everyone (`READ_CONTACTS`) |
 | Calendar | `CalendarContract` insert into the phone's calendar, which syncs to Google Calendar |
 | Open any app | Matches the spoken name against installed launcher apps |
+| Share a note's PDF | `FileProvider` + `ACTION_SEND` to WhatsApp with the contact's chat preselected; the share sheet otherwise |
 | Speech without a server | The phone's own `SpeechRecognizer` and text-to-speech |
 | Wake word | The phone's recogniser in a loop while the app is open, with its beep muted and sounds always restored |
 | Torch, battery | `CameraManager`, `BatteryManager` |
 
-The APK is built by [`.github/workflows/apk.yml`](.github/workflows/apk.yml) on every push and attached to a GitHub Release for `v*` tags. The server address comes from the repository variable `MEDHA_API_URL`.
-
-## Web and Android compared
+The APK is built by [`.github/workflows/apk.yml`](.github/workflows/apk.yml) on every push and attached to a GitHub Release for `v*` tags.
 
 | | Web app | Android app |
 |---|---|---|
-| Memory, medicines with photos, calendar, family page | Yes | Yes |
+| Memory, medicines with photos, calendar, notes, family page | Yes | Yes |
 | Reminders with the app closed | Web push | Spoken aloud, even on a locked phone |
 | Alarms and timers | Medha's own reminder | The phone's Clock app |
 | Calls | The dialler opens with the number | Direct call after a spoken yes |
 | Open apps | Known apps through links | Any installed app, by name |
+| Sharing a note | WhatsApp message to the person, or PDF via the share sheet | PDF straight into the person's WhatsApp chat |
 | Contacts | Contact picker where Chrome supports it | Search by name and import all |
-| Speech recognition | Cloud, or Chrome's own | Cloud, or the phone's own |
 | Wake word | Chrome's recogniser | The phone's recogniser, beep muted |
 
-## Configuration
-
-All keys are optional. Put them in `.env` (git-ignored) or the host's secret settings, never in the repository. **Settings → Technical details** shows what is connected.
-
-| Variable | Adds | Without it |
-|---|---|---|
-| `SARVAM_API_KEY` | Speech to text, Indian-language voices, the Sarvam AI fallback (several keys may be comma-separated) | Browser or phone speech and voice |
-| `GROQ_API_KEY`, `GROQ_MODELS` | The AI on Groq, and Groq Whisper speech to text | The next provider, or the on-phone engine |
-| `OPENROUTER_API_KEY`, `OPENROUTER_MODELS` | OpenRouter models in the fallback chain | The next provider |
-| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Any OpenAI-compatible API, tried last | The on-phone engine |
-| `WISPR_API_KEY` | Wispr Flow streaming speech to text (needs partner API access) | Not used |
-| `PORT`, `DATA_DIR` | Server port and data folder | `3000`, `./data` |
-
-## Testing
+## 13. Testing
 
 ```bash
 npm test             # 61 unit and server tests
@@ -232,33 +445,54 @@ node scripts/bench.mjs [url]   # speed against a running server
 | `test/e2e/run.mjs`, `voice-run.mjs` | The whole app, typed and hands-free by voice, including the fingerprint lock with a virtual sensor |
 | `test/e2e/stt-run.mjs`, `agent-run.mjs`, `stream-run.mjs` | Speech, AI and Wispr streaming against stand-in services |
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs tests with coverage, the accuracy floors, the browser tests and `docker compose up` with no keys on every push.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the tests with coverage, the accuracy floors, the browser tests and `docker compose up` with no keys on every push.
 
-## Limitations
+## 14. Limitations
 
-- **The wake word works only while Medha is open on screen.** Always-on listening needs a phone's dedicated low-power chip, which apps cannot use, and Android blocks background microphone use. While waiting for "Medha" in the Android app, system and media sounds are muted; they come back as soon as the app is left or Medha speaks.
+- **The wake word works only while Medha is open on screen.** Always-on listening needs a phone's dedicated low-power chip, which apps cannot use, and Android blocks background microphone use.
 - **Payments finish in the UPI app.** No app can move money without the person's PIN. A UPI ID or QR fills in the payee and amount; with only a mobile number, Medha copies it and opens the UPI app.
+- **WhatsApp needs the person's tap on send.** WhatsApp does not let any app send by itself. Opening a PDF straight in a contact's chat uses a WhatsApp option that is not officially documented; if a phone ignores it, the share sheet opens instead.
+- **A note is only as good as what was heard.** If speech recognition mishears a name or an amount, the note keeps it. Each line is shown while dictating so it can be removed at once, and the AI is told never to add or change numbers.
 - **Opening another app from the web needs a tap.** Browsers do not let a spoken yes alone open the dialler, a UPI app or YouTube, so the web app shows one large button. The Android app opens them directly.
-- **Free hosting.** Render's free storage is wiped on redeploy; family sharing and alert subscriptions recover at the next sync, and memories are unaffected because they live on the phone. Under sustained heavy use, the slowest AI replies take a few seconds while a free-tier limit is waited out.
-- **The on-phone engine is strongest in Hindi and Hinglish.** Marathi, Bengali and Tamil are covered for common commands; the AI handles the rest.
-- **Data lives on one phone.** Clearing the browser or uninstalling the app removes memories.
-- **Medical scope.** Medha repeats instructions and reminds on time. It never gives medical advice and never suggests or changes a dose.
+- **Free hosting.** Render's free storage is wiped on redeploy; family sharing and alert subscriptions recover at the next sync, and memories are unaffected because they live on the phone. Under heavy use, the slowest AI replies take a few seconds while a free-tier limit is waited out.
+- **The on-phone engine is strongest in Hindi and Hinglish.** Marathi (75% on the held-out set), Bengali and Tamil are covered for common commands; the AI handles the rest.
+- **Data lives on one phone.** Clearing the browser or uninstalling the app removes memories and notes.
+- **Not yet tested with older users at scale.** The design follows the barriers named in the research above; a field study is the first item of the plan below.
 
-## Roadmap (not built yet)
+## 15. Impact and path to scale
 
-- Encrypted backup and restore across phones
-- Tablet stock tracking and refill reminders
-- More languages: Telugu, Kannada, Gujarati, Malayalam, Punjabi
-- WhatsApp or SMS alerts to family as well as push
-- A home-screen widget and a lock-screen shortcut for one-tap talking
+**This section is a plan, not built work.**
 
-## Project structure
+**What Medha should change, and how it would be measured**
+
+| Outcome | Measure | How |
+|---|---|---|
+| Medicines taken on time | Share of doses marked taken within 30 minutes | Already logged on the phone; reported only in aggregate with consent |
+| Fewer worried calls from family | Family alerts per week vs daily check-in calls | Survey of family members |
+| Independence with the phone | Tasks done without help (payments, calls, notes) | Before-and-after interviews |
+| Accuracy in the field | Read-back corrections per 100 requests | Counted on the phone |
+
+**Next steps**
+
+1. **Field pilot** with 50 older people across Hindi and Marathi homes (senior citizen associations, clinics), measuring the outcomes above.
+2. **Encrypted backup** across phones, so a lost phone does not lose memories.
+3. **Refill reminders** from tablet counts, and a pharmacist-friendly medicine list to share.
+4. **More languages:** Telugu, Kannada, Gujarati, Malayalam, Punjabi.
+5. **WhatsApp or SMS alerts** to family as well as push.
+6. **A home-screen widget** and lock-screen shortcut for one-tap talking.
+
+**Cost to run.** Today Medha runs at zero cost on free tiers. The on-phone engine answers phone controls, secrets and private memories without any server call, so the AI is paid for only when it adds something. Speech and voice are the main per-use cost and fall back to the phone's own free engines.
+
+**Sustainability (proposal).** Free for the elder. A paid family plan (more family members, weekly reports, WhatsApp alerts), and partnerships with clinics, pharmacies and senior citizen associations for distribution.
+
+## 16. Project structure
 
 ```
 server.js                   HTTP server, routes, rate limits, allowed origins, keep-awake on Render
 server/
   agent.js                  AI instructions and validation of every action (sanitizePlan)
   llm.js                    Provider and model fallback, rate-limit aware
+  notes.js                  Dictated lines -> points or a hisaab table (cleanNote)
   stt.js, tts.js            Speech to text chain; Sarvam voices
   sarvam.js                 Sarvam key rotation and transliteration
   push.js                   Web push reminders (self-generated VAPID keys)
@@ -269,22 +503,32 @@ public/
   js/app.js                 The conversation: questions, read-backs, corrections, reminders, screens
   js/brain.js               On-phone engine: intents, phone commands, dates, numbers, people, privacy, recall
   js/parser.js              Medicine instructions
+  js/notes.js               Notes and hisaab: commands, offline parser, totals, PDF, sharing
   js/device.js              Phone controls: native plugin bridge and web fallbacks
   js/voice.js, js/wake.js   Listening, speaking, wake word
   js/lock.js                Fingerprint lock and encryption
   js/qr.js                  UPI QR reading
   js/store.js               On-phone storage
   js/lang/                  Six interface languages
-android/                    Capacitor project and the MedhaDevice plugin (reminders, calls, contacts, calendar)
+android/                    Capacitor project and the MedhaDevice plugin
 test/                       Unit, server and end-to-end tests; test/eval/ labelled sentences
 scripts/                    Accuracy evaluation, benchmark, translation merge
-docs/                       Engineering notes, measured results
+docs/                       Engineering notes, measured results, screens, the animated diagram
 ```
 
-## How it was built
+## 17. Sources
 
-Built during the hackathon, 27 to 30 November 2026, by Ayush Pani with an AI coding assistant (Claude Code). Speech recognition, AI and voice by Sarvam AI and Groq. Third-party code: [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0) for reading QR codes, [Capacitor](https://capacitorjs.com) (MIT), [web-push](https://github.com/web-push-libs/web-push) (MPL-2.0), [Express](https://expressjs.com) (MIT). Fonts: Mukta and Noto Sans (SIL Open Font License).
+1. UNFPA India and IIPS, *India Ageing Report 2023*: 149 million aged 60+ in 2022 (10.5%), 347 million (20.8%) by 2050, older population +134% and 80+ +279% between 2022 and 2050, elderly to outnumber children by 2046. [Press release](https://india.unfpa.org/en/news/india-ageing-elderly-make-20-population-2050-unfpa-report) · [Report PDF](https://india.unfpa.org/sites/default/files/pub-pdf/iar_2023_rgb_web.pdf)
+2. Ministry of Statistics and Programme Implementation, *Comprehensive Modular Survey: Telecom 2025* (NSS 80th round): 85.5% of households own a smartphone; 70% of people aged 15+ used the internet in the last three months (women 63.1%, men 76.7%). [Summary](https://ruralindiaonline.org/en/library/resource/comprehensive-modular-survey-telecom-2025)
+3. Census of India 2011, language data: Hindi the mother tongue of 43.6%; English spoken by about 10.6% at any level; Bengali 8.0%, Marathi 6.9%, Tamil 5.7%. [Language Atlas of India 2011](https://ruralindiaonline.org/gu/library/resource/language-atlas-of-india-2011/) · [Summary of the language tables](https://en.wikipedia.org/wiki/List_of_languages_by_number_of_native_speakers_in_India)
+4. Jeyalakshmi K. et al., "Determinants of medication non-adherence among the elderly with co-existing hypertension and type 2 diabetes mellitus in rural areas of Udupi District", *Patient Preference and Adherence*, 2023: 55.6% non-adherent; memory, vision and education associated. [PubMed 37465058](https://pubmed.ncbi.nlm.nih.gov/37465058/) · [Full text](https://pmc.ncbi.nlm.nih.gov/articles/PMC10351531/)
+5. Factors influencing adherence to non-communicable disease medication in India, secondary analysis of WHO SAGE-2: average adherence 51%. [PMC10603298](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10603298/)
+6. IIPS, *Longitudinal Ageing Study in India (LASI) Wave 1, 2017–18*, elderly fact sheet: 5.7% of adults 60+ live alone (women 9.0%, men 2.6%). [Fact sheet PDF](https://www.iipsindia.ac.in/sites/default/files/other_files/LASI_W1_Elderly_India.pdf)
 
-## License
+Estimates in [Section 2](#2-who-medha-is-for) multiply these published figures and are labelled as estimates.
+
+## Credits and license
+
+Built during the hackathon, 27 to 30 November 2026, by Ayush Pani with an AI coding assistant (Claude Code). Speech recognition, AI and voice by Sarvam AI and Groq. Third-party code: [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0), [Capacitor](https://capacitorjs.com) (MIT), [web-push](https://github.com/web-push-libs/web-push) (MPL-2.0), [Express](https://expressjs.com) (MIT). Fonts: Mukta and Noto Sans (SIL Open Font License).
 
 [MIT](LICENSE)

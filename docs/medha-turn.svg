@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380" role="img" aria-labelledby="t d">
+  <title id="t">One Medha turn</title>
+  <desc id="d">An animation of one conversation turn: the person speaks, speech becomes text, the on-phone engine or the AI decides, risky values are read back, the phone acts, and Medha replies aloud. Example: "Chashma kahan hai?" answered with "Aapka chashma TV ke paas hai".</desc>
+  <style>
+    text { font-family: "Segoe UI", "Noto Sans", Roboto, Helvetica, Arial, sans-serif; fill: #1F1D1A; }
+    .bg { fill: #F4F2EE; }
+    .box { fill: #FFFFFF; stroke: #E2DDD4; stroke-width: 1.5; }
+    .num { font-size: 13px; font-weight: 700; fill: #C2410C; letter-spacing: .08em; }
+    .h { font-size: 17px; font-weight: 700; }
+    .s { font-size: 12.5px; fill: #6B665E; }
+    .rail { stroke: #E2DDD4; stroke-width: 3; fill: none; }
+    .flow { stroke: #C2410C; stroke-width: 3; fill: none; stroke-dasharray: 8 10; animation: flow 1.2s linear infinite; }
+    .dot { fill: #C2410C; animation: travel 9s cubic-bezier(.45,0,.55,1) infinite; }
+    .glow { fill: #C2410C; opacity: 0; }
+    .st { animation: lit 9s infinite; }
+    .st1 { animation-delay: 0s; } .st2 { animation-delay: 1.5s; } .st3 { animation-delay: 3s; }
+    .st4 { animation-delay: 4.5s; } .st5 { animation-delay: 6s; } .st6 { animation-delay: 7.5s; }
+    .bubble-u { animation: showU 9s infinite; opacity: 0; }
+    .bubble-m { animation: showM 9s infinite; opacity: 0; }
+    .ubox { fill: #1F1D1A; } .utext { fill: #FFFFFF; font-size: 17px; font-weight: 600; }
+    .mbox { fill: #FFFFFF; stroke: #E2DDD4; } .mtext { font-size: 17px; font-weight: 600; }
+    .tag { font-size: 12px; font-weight: 700; fill: #166534; }
+    @keyframes flow { to { stroke-dashoffset: -36; } }
+    @keyframes travel { 0% { transform: translate(95px, 0); } 16.6% { transform: translate(249px, 0); } 33.3% { transform: translate(403px, 0); } 50% { transform: translate(557px, 0); } 66.6% { transform: translate(711px, 0); } 83.3%, 100% { transform: translate(865px, 0); } }
+    @keyframes lit { 0%, 14% { opacity: .14; } 18%, 100% { opacity: 0; } }
+    @keyframes showU { 0% { opacity: 0; } 3%, 80% { opacity: 1; } 86%, 100% { opacity: 0; } }
+    @keyframes showM { 0%, 80% { opacity: 0; } 84%, 97% { opacity: 1; } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .dot, .flow, .st, .bubble-u, .bubble-m { animation: none; } .bubble-u, .bubble-m { opacity: 1; } }
+  </style>
+  <rect class="bg" width="960" height="380" rx="20"/>
+  <text x="40" y="44" style="font-size:22px;font-weight:700">One turn of a Medha conversation</text>
+  <text x="40" y="68" class="s">Every step has a fallback, so the turn still finishes with no internet and no keys.</text>
+
+  <!-- rail and moving flow -->
+  <path class="rail" d="M95 145 H865"/>
+  <path class="flow" d="M95 145 H865"/>
+
+  <!-- six stages, 158 px apart -->
+  <g transform="translate(22,158)">
+    <rect class="box" width="146" height="170" rx="16"/><rect class="glow st st1" width="146" height="170" rx="16"/>
+    <text x="16" y="28" class="num">1  SPEAK</text><text x="16" y="56" class="h">Person</text>
+    <text x="16" y="80" class="s">taps the mic or</text><text x="16" y="98" class="s">says “Medha”</text>
+    <text x="16" y="150" class="s">any Indian language</text>
+  </g>
+  <g transform="translate(176,158)">
+    <rect class="box" width="146" height="170" rx="16"/><rect class="glow st st2" width="146" height="170" rx="16"/>
+    <text x="16" y="28" class="num">2  HEAR</text><text x="16" y="56" class="h">Speech to text</text>
+    <text x="16" y="80" class="s">Sarvam saaras:v4</text><text x="16" y="98" class="s">→ Groq Whisper</text>
+    <text x="16" y="116" class="s">→ phone recogniser</text><text x="16" y="150" class="s">median 1.0 s</text>
+  </g>
+  <g transform="translate(330,158)">
+    <rect class="box" width="146" height="170" rx="16"/><rect class="glow st st3" width="146" height="170" rx="16"/>
+    <text x="16" y="28" class="num">3  DECIDE</text><text x="16" y="56" class="h">Understand</text>
+    <text x="16" y="80" class="s">on-phone engine first</text><text x="16" y="98" class="s">AI only if needed</text>
+    <text x="16" y="116" class="s">secrets never leave</text><text x="16" y="150" class="s">0.3 ms · AI 0.98 s</text>
+  </g>
+  <g transform="translate(484,158)">
+    <rect class="box" width="146" height="170" rx="16"/><rect class="glow st st4" width="146" height="170" rx="16"/>
+    <text x="16" y="28" class="num">4  CHECK</text><text x="16" y="56" class="h">Validate</text>
+    <text x="16" y="80" class="s">AI output = untrusted</text><text x="16" y="98" class="s">numbers read back</text>
+    <text x="16" y="116" class="s">“galat” fixes in place</text><text x="16" y="150" class="s">fixed action schema</text>
+  </g>
+  <g transform="translate(638,158)">
+    <rect class="box" width="146" height="170" rx="16"/><rect class="glow st st5" width="146" height="170" rx="16"/>
+    <text x="16" y="28" class="num">5  ACT</text><text x="16" y="56" class="h">Run the phone</text>
+    <text x="16" y="80" class="s">remember · remind</text><text x="16" y="98" class="s">call · UPI · WhatsApp</text>
+    <text x="16" y="116" class="s">alarm · torch · apps</text><text x="16" y="150" class="s">yes before money</text>
+  </g>
+  <g transform="translate(792,158)">
+    <rect class="box" width="146" height="170" rx="16"/><rect class="glow st st6" width="146" height="170" rx="16"/>
+    <text x="16" y="28" class="num">6  REPLY</text><text x="16" y="56" class="h">Speak back</text>
+    <text x="16" y="80" class="s">Sarvam bulbul:v3</text><text x="16" y="98" class="s">→ phone’s own voice</text>
+    <text x="16" y="116" class="s">listens for answer</text><text x="16" y="150" class="s">median 0.23 s</text>
+  </g>
+
+  <circle class="dot" cx="0" cy="145" r="8"/>
+
+  <!-- the example conversation -->
+  <g class="bubble-u">
+    <rect class="ubox" x="40" y="84" width="250" height="44" rx="22"/>
+    <text class="utext" x="62" y="112">“Chashma kahan hai?”</text>
+  </g>
+  <g class="bubble-m">
+    <rect class="mbox" x="560" y="84" width="360" height="44" rx="22"/>
+    <text class="mtext" x="582" y="112">“Aapka chashma TV ke paas hai.”</text>
+  </g>
+  <text x="40" y="356" class="tag">Measured on the live server: AI median 0.98 s · voice 0.23 s · on-phone engine 94% on held-out sentences</text>
+</svg>
