@@ -4,7 +4,7 @@
 import { state, todayDoses, upcomingEvents } from './store.js';
 import { doseTimes } from './parser.js';
 import { getLang } from './i18n.js';
-import { relevantMemories } from './brain.js';
+import { relevantMemories, findPeople } from './brain.js';
 
 function localISO(d) {
   const off = -d.getTimezoneOffset();
@@ -15,6 +15,14 @@ function localISO(d) {
 }
 
 const ymd = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+// The server reads at most 40 people. With the phone's whole contact list imported that would cut off most names,
+// so the people named in the sentence go first, then family, then the rest.
+export function relevantPeople(query, people = state.people, max = 40) {
+  const named = findPeople(query, people).map((r) => r.person);
+  const family = people.filter((p) => p.relation);
+  return [...new Set([...named, ...family, ...people])].slice(0, max);
+}
 
 // Only the memories that matter for this sentence (plus the latest ones) are sent, so the request stays small
 // and fast even after years of use, and a six-month-old memory is still found.
@@ -28,7 +36,7 @@ export function buildContext(pendingSummary, query = '') {
     memories: relevantMemories(query, state.memories).map((m) => ({
       id: m.id, subject: m.subject, text: m.private ? undefined : m.text, private: m.private || undefined, told: ymd(m.updatedAt || m.createdAt),
     })),
-    people: state.people.map((p) => ({ name: p.name, relation: p.relation, hasPhone: Boolean(p.phone), hasUpi: Boolean(p.upi) })),
+    people: relevantPeople(query).map((p) => ({ name: p.name, relation: p.relation, hasPhone: Boolean(p.phone), hasUpi: Boolean(p.upi) })),
     medicines: state.meds.map((m) => ({ name: m.name, times: doseTimes(m) })),
     today: todayDoses().map((d) => ({ time: d.time, what: d.med.name, status: d.status })),
     upcoming: upcomingEvents().slice(0, 15).map((e) => ({ at: localISO(new Date(e.at)).slice(0, 16), title: e.title })),

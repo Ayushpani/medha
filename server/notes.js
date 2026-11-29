@@ -18,6 +18,7 @@ Rules:
   "person": who the money was with. "item": what it was for, short ("" if not said).
   "gave": rupees the user gave, paid or lent to that person. "got": rupees the user received or borrowed from that person.
   "Maine Ramesh ko 500 diye" -> gave 500. "Ramesh ne mujhe 200 diye" / "Ramesh se 200 liye" -> got 200. "Ramesh ne 300 liye" -> gave 300.
+  Returning money counts the same way: "Ramesh ne 100 lautaye" / "Ramesh ne 100 wapas kiye" -> got 100; "Maine Ramesh ko 100 lautaye" -> gave 100.
   Numbers only (no ₹, no commas). Put 0 in the column that does not apply.
 - "title": a short name for the note in the same language, for example "Sabzi ki list", "Ramesh ka hisaab", "Doctor ki baatein".`;
 

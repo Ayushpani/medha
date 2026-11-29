@@ -72,7 +72,8 @@ export function noteDiscard(raw) {
 
 // ---------- Making the note without the AI ----------
 
-const GAVE = /\b(diye|diya|di|de diye|de diya|dediye|dediya|paid|gave|lent|bhare|bhara|chukaye|chukaya|udhaar diya|udhar diya|dile|dila|dili)\b|दिए|दिया|दी|चुकाए|दिले|दिला/;
+// Returning money is giving it back: "Ramesh ne 100 lautaye" flips with "ne" like "diye", so the user got 100.
+const GAVE = /\b(diye|diya|di|de diye|de diya|dediye|dediya|paid|gave|lent|returned|repaid|bhare|bhara|chukaye|chukaya|udhaar diya|udhar diya|lautaye|lautaya|lautai|lautae|lauta diye|lauta diya|wapas kiye|wapas kiya|vapas kiye|vapas kiya|dile|dila|dili|parat kele|parat dile)\b|दिए|दिया|दी|चुकाए|लौटाए|लौटाया|लौटाई|वापस किए|वापस किया|दिले|दिला|परत/;
 const GOT = /\b(liye|liya|li|le liye|le liya|mile|mila|mili|got|received|borrowed|aaye|aaya|ghetle|ghetla|ghetli|milale)\b|लिए|लिया|ली|मिले|मिला|आए|घेतले|घेतला|मिळाले/;
 
 function personOf(raw) {
@@ -123,6 +124,15 @@ export async function structure(lines, kind, lang, useAI) {
     if (!res.ok) return local;
     const n = await res.json();
     if (n.kind === 'hisaab' ? !n.rows.length : !n.points.length) return local;
+    // Money must add up. When the phone read every line as a clear entry and the AI's totals differ,
+    // the phone's rows are used (the AI keeps the title): a wrong direction would turn a debt around.
+    const said = lines.map((l) => String(l).trim()).filter(Boolean);
+    const clear = (l) => parseAmount(l) && [GAVE, GOT].some((re) => re.test(l) || re.test(norm(l)));
+    if (n.kind === 'hisaab' && local.kind === 'hisaab' && said.every(clear)) {
+      const a = totals(n);
+      const b = totals(local);
+      if (a.gave !== b.gave || a.got !== b.got) return { ...local, title: n.title || local.title };
+    }
     return n;
   } catch {
     return local;

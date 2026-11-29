@@ -448,6 +448,15 @@ export function extractTarget(text) {
 // Names as people say them: "Sharma ji", "Sharmaji", "Sharma uncle", "sharma" are the same person.
 const HONORIFICS = new Set(['ji', 'jee', 'uncle', 'aunty', 'auntie', 'bhaiya', 'bhai', 'didi', 'sahab', 'saheb', 'sir', 'madam', 'mr', 'mrs', 'shri', 'shrimati', 'babu', 'dada', 'dadi', 'mausi', 'chacha', 'chachi', 'mama', 'mami']);
 
+// The same person said differently ("Sharma uncle" / "Sharma ji", "Shreya" / "Shreya Gupta"): one name's words all
+// appear in the other's. Two different full names that share a first name ("Shreya Gupta" / "Shreya Sharma") are not.
+export function samePerson(a, b) {
+  const ka = nameKeys(a);
+  const kb = nameKeys(b);
+  if (!ka.length || !kb.length) return false;
+  return ka.every((w) => kb.includes(w)) || kb.every((w) => ka.includes(w));
+}
+
 function nameKeys(s) {
   return keywords(String(s || '').replace(/ji\b/gi, ' ji')).filter((w) => !HONORIFICS.has(w));
 }
@@ -489,7 +498,7 @@ export function findPerson(target, people) {
 // The message inside "beti ko bata do ki main pahunch gayi".
 export function extractMessage(text) {
   const s = String(text || '');
-  const after = s.match(/\b(?:bata do|bata dena|bol do|bol dena|keh do|kah do|likh do|message kar do|message karo|msg kar do|whatsapp kar do|tell|बता दो|बोल दो|कह दो)\b\s*(?:ki|that|कि)?\s*(.+)$/i);
+  const after = s.match(/\b(?:bata do|bata dena|bol do|bol dena|bolo|batao|kaho|keh do|kah do|likh do|likho|message kar do|message karo|msg kar do|whatsapp kar do|tell|बता दो|बोल दो|बोलो|बताओ|कहो|कह दो)\b\s*(?:ki|that|कि)?\s*(.+)$/i);
   if (after && after[1].trim().split(/\s+/).length >= 1) return after[1].trim();
   const between = s.match(/\b(?:ko|को)\s+(.+?)\s+(?:bata do|bata dena|bol do|keh do|kah do|likh do|बता दो|बोल दो)\b/i);
   return between ? between[1].trim() : null;

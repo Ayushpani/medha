@@ -428,6 +428,8 @@ async function handleText(text, meta = {}) {
   if (convo.reminder) return handleReminderReply(intent);
   if (convo.pending && convo.pending.kind === 'note_share' && await noteShareAnswer(text, intent)) return;
   if (intent === 'cancel' && convo.pending) { convo.pending = null; return say(t('r_cancelled')); }
+  // "Hisaab likho" / "note lo" while a question is open starts the note: a new command wins over the old question.
+  if (convo.pending && notes.noteStart(text)) convo.pending = null;
   if (convo.pending && await handlePending(text, intent)) return;
 
   // Secrets are refused on the phone and never sent anywhere.
@@ -482,11 +484,27 @@ async function handleText(text, meta = {}) {
     $('replyNote').textContent = '';
     if (plan && (plan.reply || (plan.actions && plan.actions.length))) {
       if (convo.timing) { convo.timing.model = plan.model; convo.timing.think = Date.now() - convo.timing.heardAt; }
+      // The phone clearly understood a command (call, WhatsApp, payment, medicine, alarm, timer) but the AI answered
+      // with words only ("number nahi pata", "kaun si Shreya?", "set kar diya") or with a different action: the
+      // phone does it itself. Only the phone can search its contacts, show people to pick from, and set a real alarm.
+      const acts = (plan.actions || []).map((a) => a.type);
+      if (aiMissed(local, acts)) return executeLocal(local, text);
       return executePlan(plan, text, local);
     }
   }
   if (convo.timing) convo.timing.model = 'on the phone';
   return executeLocal(local, text);
+}
+
+const EXPECTED = { call: ['call', 'save_person'], whatsapp: ['whatsapp', 'sms', 'save_person'], pay: ['upi', 'save_person'], medicine: ['add_medicines'],
+  save: ['save_memory', 'add_event', 'add_medicines', 'save_person', 'update_memory'] };
+function aiMissed(local, acts) {
+  if (local.intent === 'device' && local.action && ['alarm', 'timer'].includes(local.action.type)) return !acts.includes(local.action.type);
+  const want = EXPECTED[local.intent];
+  if (!want) return false;
+  if (['call', 'whatsapp', 'pay'].includes(local.intent) && !local.target) return false;
+  if (local.intent === 'medicine' && !(local.drafts && local.drafts.length && local.drafts.every((d) => d.name))) return false;
+  return !acts.some((x) => want.includes(x));
 }
 
 // ---------- The built-in engine's decisions ----------
@@ -525,11 +543,17 @@ function executeLocal(r, text) {
 // ---------- The agent's decisions ----------
 
 async function executePlan(plan, text, local) {
-  const actions = plan.actions || [];
+  let actions = plan.actions || [];
+  // "Shreya ko bolo main 5 baje aaungi" is a message, not a reminder: an event without a time never takes over
+  // (and asks "kab?") when the same answer also calls, messages or pays someone.
+  if (actions.some((a) => ['call', 'whatsapp', 'sms', 'upi'].includes(a.type))) actions = actions.filter((a) => !(a.type === 'add_event' && !a.at));
   convo.aiSpeech = plan.reply && plan.speak ? { text: plan.reply, speech: plan.speak } : null;
   let savedMemory = null;
   let replaced = null;
   let savedEvent = null;
+  // Who to call, message or pay is the name they actually said: the AI may fill in "Shreya Sharma" from earlier
+  // in the conversation when they said only "Shreya", and then the phone must ask which Shreya, not guess.
+  const said = (name) => (local && local.target && name && brain.samePerson(local.target, name) ? local.target : name);
   for (const a of actions) {
     switch (a.type) {
       case 'save_memory': {
@@ -563,12 +587,13 @@ async function executePlan(plan, text, local) {
       case 'add_medicines':
         return startMeds(a.medicines.map((m) => ({ ...m, id: newId('m'), source: text })));
       case 'save_person': savePersonFacts(a); break;
-      case 'call': return doCall(a.person, plan.reply);
-      case 'whatsapp': return doWhatsApp(a.person, a.message, plan.reply);
+      case 'call': { const p = said(a.person); return doCall(p, p === a.person ? plan.reply : null); }
+      case 'whatsapp': { const p = said(a.person); return doWhatsApp(p, a.message, p === a.person ? plan.reply : null); }
       case 'upi': {
+        const p = said(a.person);
         // A UPI ID or number said in this very sentence wins over anything saved earlier: read it back first.
-        if (a.upi || a.phone) return checkPayee({ name: (brain.findPerson(a.person, state.people) || {}).name || displayName(a.person), amount: a.amount }, a.upi ? { upi: a.upi } : { phone: a.phone });
-        return doPay(a.person, a.amount, plan.reply);
+        if (a.upi || a.phone) return checkPayee({ name: (brain.findPerson(p, state.people) || {}).name || displayName(p), amount: a.amount }, a.upi ? { upi: a.upi } : { phone: a.phone });
+        return doPay(p, a.amount, p === a.person ? plan.reply : null);
       }
       case 'reveal_private': { const m = getMemory(a.id); if (m) return revealPrivate(m); break; }
       case 'mark_taken': return markNearestTaken();
@@ -837,7 +862,7 @@ function recallLine(ms, text) {
 }
 
 function answerItem(item) {
-  if (item.type === 'callperson') return doCall(item.ref.name);
+  if (item.type === 'pick') return item.run();
   if (item.type === 'contact') { savePersonFacts({ name: item.ref.name, phone: item.ref.phone }); return item.then(item.ref); }
   if (item.type === 'memory') return answerMemory(item.ref);
   if (item.type === 'event') return say(t('r_event_saved', { when: formatWhen(new Date(item.ref.at)), title: item.ref.title }));
@@ -1097,14 +1122,10 @@ async function noteShareAnswer(text, intent) {
   return false;
 }
 
-async function shareNoteTo(note, target, { pdf = false } = {}) {
+async function shareNoteTo(note, target, { pdf = false, chosen = null } = {}) {
   convo.pending = null;
-  let person = target ? brain.findPerson(target, state.people.filter((p) => p.phone)) || brain.findPerson(target, state.people) : null;
-  if (target && (!person || !person.phone)) {
-    const found = await contactFor(target, (c) => shareNoteTo(note, c.name, { pdf }));
-    if (found === 'asked') return;
-    if (found) person = found;
-  }
+  const person = chosen || (target ? await choosePerson(target, (p) => p.phone, (p) => shareNoteTo(note, p.name, { pdf, chosen: p })) : null);
+  if (person === 'asked') return;
   const name = displayName(person ? person.name : target || '');
   const phone = (person && person.phone) || null;
   const text = notes.noteText(note, noteLabels());
@@ -1157,6 +1178,26 @@ function numberChoices(name, relation, then) {
   return choices;
 }
 
+// Who "Shreya" is. Among saved people who have what is needed (a number, a UPI ID): one clear match is used;
+// several equally good ones ask which, by voice or tap; none looks in the phone's contacts. Returns the person,
+// 'asked' (the choice continues with then(person)), or the best saved match without a number (null if none).
+async function choosePerson(target, has, then) {
+  const ranked = brain.findPeople(target, state.people.filter(has));
+  if (ranked.length > 1 && ranked[1].score === ranked[0].score) {
+    const options = ranked.filter((r) => r.score === ranked[0].score).slice(0, 4).map((r) => r.person);
+    convo.pending = { kind: 'which', options: options.map((p) => ({ type: 'pick', ref: p, subject: p.name, text: p.name, run: () => then(p) })) };
+    await say(t('r_which', { options: options.map((p) => p.name).join(' / ') }), {
+      choices: options.map((p) => ({ label: p.name + (p.phone ? ' · ' + p.phone.replace(/(\d{5})(\d{5})/, '$1 $2') : ''), onClick: () => { convo.pending = null; then(p); } })),
+      listen: true,
+    });
+    return 'asked';
+  }
+  if (ranked.length) return ranked[0].person;
+  const found = await contactFor(target, (c) => then(savePersonFacts({ name: c.name, phone: c.phone })));
+  if (found) return found;
+  return brain.findPerson(target, state.people);
+}
+
 // The phone's contacts, searched by the name said. One match is saved to Medha's people and returned;
 // several matches ask which one ('asked'); none returns null.
 async function contactFor(target, then) {
@@ -1177,29 +1218,16 @@ async function contactFor(target, then) {
 // Saving a person updates the one already known by a similar name ("Sharma uncle" is "Sharma ji"), so a corrected
 // number or UPI ID replaces the old one instead of creating a second person.
 function savePersonFacts(a) {
-  const existing = a.name ? brain.findPerson(a.name, state.people) : null;
+  // Only the same person is updated: "Shreya Gupta" from the contacts never overwrites "Shreya Sharma"'s number.
+  const existing = a.name ? brain.findPeople(a.name, state.people).map((r) => r.person)
+    .find((p) => brain.samePerson(a.name, p.name) && !(a.phone && p.phone && a.phone !== p.phone && p.name.trim().split(/\s+/).length > 1 && a.name.trim().split(/\s+/).length > 1)) : null;
   return upsertPerson({ ...a, name: existing ? existing.name : a.name });
 }
 
-async function doCall(target, spoken) {
-  if (!target) { convo.pending = { kind: 'need', field: 'person', action: { type: 'call' } }; return say(t('r_need_person'), { listen: true }); }
-  const ranked = brain.findPeople(target, state.people.filter((p) => p.phone));
-  // Two saved people match equally ("Gupta ji": Ramesh and Suresh): ask which, never guess who to call.
-  if (ranked.length > 1 && ranked[1].score === ranked[0].score) {
-    const options = ranked.filter((r) => r.score === ranked[0].score).slice(0, 3).map((r) => r.person);
-    convo.pending = { kind: 'which', options: options.map((p) => ({ type: 'callperson', ref: p, subject: p.name, text: p.name })) };
-    return say(t('r_which', { options: options.map((p) => p.name).join(' / ') }), {
-      choices: options.map((p) => ({ label: p.name, onClick: () => { convo.pending = null; doCall(p.name, null); } })),
-      listen: true,
-    });
-  }
-  let person = ranked.length ? ranked[0].person : brain.findPerson(target, state.people);
-  // Not saved in Medha: look in the phone's own contacts (Android app).
-  if (!person || !person.phone) {
-    const found = await contactFor(target, (c) => doCall(c.name, null));
-    if (found === 'asked') return;
-    if (found) person = found;
-  }
+async function doCall(target, spoken, chosen = null) {
+  if (!target && !chosen) { convo.pending = { kind: 'need', field: 'person', action: { type: 'call' } }; return say(t('r_need_person'), { listen: true }); }
+  const person = chosen || await choosePerson(target, (p) => p.phone, (p) => doCall(p.name, null, p));
+  if (person === 'asked') return;
   const name = displayName(person ? person.name : target);
   if (!person || !person.phone) {
     convo.pending = { kind: 'need', field: 'phone', action: { type: 'call', name, relation: brain.relationOf(target) } };
@@ -1216,9 +1244,10 @@ async function doCall(target, spoken) {
   });
 }
 
-function doWhatsApp(target, message, spoken) {
-  if (!target) { convo.pending = { kind: 'need', field: 'person', action: { type: 'whatsapp', message } }; return say(t('r_need_person'), { listen: true }); }
-  const person = brain.findPerson(target, state.people);
+async function doWhatsApp(target, message, spoken, chosen = null) {
+  if (!target && !chosen) { convo.pending = { kind: 'need', field: 'person', action: { type: 'whatsapp', message } }; return say(t('r_need_person'), { listen: true }); }
+  const person = chosen || await choosePerson(target, (p) => p.phone, (p) => doWhatsApp(p.name, message, null, p));
+  if (person === 'asked') return;
   const name = displayName(person ? person.name : target);
   if (!message) { convo.pending = { kind: 'need', field: 'message', action: { type: 'whatsapp', target } }; return say(t('r_wa_need_msg', { name }), { listen: true }); }
   // Without a saved number WhatsApp opens with the text ready and lets them pick the chat.
@@ -1349,15 +1378,12 @@ function qrChoices({ name, amount }) {
   ];
 }
 
-async function doPay(target, amount, spoken, stage = 'start') {
-  if (!target) { convo.pending = { kind: 'need', field: 'person', action: { type: 'upi', amount } }; return say(t('r_need_person'), { listen: true }); }
-  let person = brain.findPerson(target, state.people);
-  // Not saved with a UPI ID or number: look for the number in the phone's contacts.
-  if (!person || (!person.upi && !person.phone)) {
-    const found = await contactFor(target, (c) => doPay(c.name, amount, null, stage));
-    if (found === 'asked') return;
-    if (found) person = found;
-  }
+async function doPay(target, amount, spoken, stage = 'start', chosen = null) {
+  if (!target && !chosen) { convo.pending = { kind: 'need', field: 'person', action: { type: 'upi', amount } }; return say(t('r_need_person'), { listen: true }); }
+  // Money never goes to a guess: two people with this name ask which one.
+  const person = chosen || await choosePerson(target, (p) => p.upi || p.phone, (p) => doPay(p.name, amount, null, stage, p));
+  if (person === 'asked') return;
+  if (chosen) target = chosen.name;
   const owed = owedTo(target);
   const name = person ? person.name : owed ? owed.person : displayName(target);
   const value = amount || (owed && owed.amount);
@@ -1367,7 +1393,7 @@ async function doPay(target, amount, spoken, stage = 'start') {
   if (person && person.phone && !(person.payBy === 'upi' && person.upi)) return payByNumber(name, person.phone, value);
   if (!person || !person.upi) return askPayee({ name, amount: value });
   const known = Boolean(owed) || state.people.some((p) => p.id === person.id && p.createdAt < Date.now() - 60_000);
-  const next = (s) => () => doPay(target, value, null, s);
+  const next = (s) => () => doPay(target, value, null, s, person);
   // Scam check: a payee the elder never mentioned before gets a caution first.
   if (stage === 'start' && !known) {
     convo.pending = { kind: 'confirm', action: { type: 'pay_stage', run: next('unknown_ok') } };
@@ -1436,7 +1462,8 @@ async function doDevice(a, spoken) {
       if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
       const when = formatWhen(at);
       // Same-day or next-day alarms go to the phone's Clock app when Medha runs as the Android app.
-      if (!a.date && await device.setAlarm({ hour, minute: minute || 0, label: a.label })) return say(spoken || t('r_alarm_clock', { when }));
+      // (The Clock app rings at the next such time, so "kal subah 6" said tonight is the same alarm.)
+      if (at.getTime() - Date.now() <= 24 * 3600_000 && await device.setAlarm({ hour, minute: minute || 0, label: a.label })) return say(spoken || t('r_alarm_clock', { when }));
       const e = addEventSynced({ title: a.label || t('alarm_word'), at: at.getTime(), remindAt: at.getTime() });
       convo.pending = { kind: 'undo_event', id: e.id };
       renderHome();
