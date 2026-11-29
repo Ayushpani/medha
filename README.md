@@ -4,7 +4,7 @@
 
 ### Talk to your phone in your own language. It remembers, it reminds, and it does the task.
 
-**A voice-first assistant for Indian phones, built first for the 149 million Indians over 60, and usable by anyone the smartphone leaves behind.**
+**A voice-first assistant for Indian phones, built first for India's 60+ population (149 million people in 2022, projected to reach 347 million by 2050) and usable by anyone the smartphone leaves behind.**
 
 [**Live web app**](https://medha-o2lh.onrender.com) · [**Android APK**](https://github.com/Ayushpani/medha/releases/latest/download/Medha.apk) · [**Engineering notes**](docs/ENGINEERING.md) · `docker compose up` (no keys)
 
@@ -42,13 +42,13 @@ Scaler x Wispr Flow hackathon *India Runs on Voice* · Theme: **Everyday access 
 
 | | |
 |---|---|
-| **Problem** | India is ageing fast: 149 million people over 60 today, 347 million by 2050. Most live in a home with a smartphone, but every task on it (a reminder, a payment, a note) needs an interface in a language and a layout they never learned. About half of older patients with chronic disease do not take their medicines as prescribed. |
+| **Problem** | India is ageing fast: 149 million people over 60 in 2022, a projected 347 million by 2050. 85.5% of households own a smartphone, yet every task on it (a reminder, a payment, a note) needs typing, menus and often English. In a study of rural elderly people with both hypertension and diabetes, 55.6% did not take their medicines as prescribed. |
 | **Solution** | One spoken conversation that **remembers** (where things are kept, money owed, what people said), **reminds** (medicines with photos, visits, bills) and **acts** (alarms, calls, WhatsApp, UPI, Maps, YouTube, notes and hisaab as PDF, any app by name). |
 | **Who** | Older people first; also anyone more fluent in speaking than in typing or English. A family page and missed-dose alerts bring in the children who live away. |
 | **Languages** | Hindi, Hinglish, English, Marathi, Bengali, Tamil, for both the screen and speech. Replies follow the language being spoken. These cover the mother tongue of about 64% of Indians (Census 2011). |
 | **Platforms** | Web app (installable PWA) and a native Android app from the same code, with a native plugin for what a web page cannot do. |
-| **Works offline** | An on-phone engine understands common requests in about 0.3 ms with no internet and no keys. Cloud speech, AI and voice make it better when available. |
-| **Proof** | On-phone engine **94%** correct on 50 held-out sentences in six languages; live AI reply **0.98 s** median; **61** automated tests plus browser end-to-end tests on every push; live on the web and as an APK. |
+| **Local-first** | The on-phone command engine handles supported requests in about 0.3 ms with no internet and no API keys. When cloud speech to text is unavailable, Medha uses the phone's own recogniser; whether that works with no network depends on the device and its installed language packs. |
+| **Proof** | On-phone engine **94%** correct on 50 held-out sentences in six languages; live AI reply **0.98 s** median; **62** automated tests plus browser end-to-end tests on every push; live on the web and as an APK. |
 
 ---
 
@@ -63,29 +63,32 @@ Every figure below has a source in [Sources](#17-sources).
 | When the elderly outnumber children aged 0 to 14 | **2046** | India Ageing Report 2023 |
 | Households with at least one smartphone, 2025 | **85.5%** | MoSPI, Comprehensive Modular Survey: Telecom 2025 |
 | People aged 15+ who used the internet in the last three months | **70%** overall; women **63.1%**, men **76.7%** | CMS: Telecom 2025 |
-| Indians who speak English at any level | about **10.6%**; Hindi is the mother tongue of **43.6%** | Census of India 2011 |
+| Indians who speak English as a first, second or third language | about **10.6%**; Hindi is the mother tongue of **43.6%** | Census of India 2011 |
 | Rural elderly with hypertension and diabetes who do not take medicines as prescribed | **55.6%** | Jeyalakshmi et al., *Patient Preference and Adherence*, 2023 |
-| Average adherence to medicines for chronic disease, adults in India | **51%** | WHO SAGE-2 secondary analysis |
+| Average medication adherence among 2,840 Indian patients with non-communicable diseases (all ages) | **51%** | WHO SAGE-2 secondary analysis |
 | Adults over 60 living alone | **5.7%**; women **9.0%**, men **2.6%** | LASI Wave 1 (2017–18) |
 
-**What this means.** The phone is already in the house. The gap is not access to a device, it is access to what the device can do. A smartphone asks for typing, English menus, small buttons, and memory of where each feature lives. People who speak comfortably but read slowly, or read only their own script, are shut out of reminders, payments, notes and calendars that everyone else uses daily.
+**What this means.** In most households the phone is already there. For many people the gap is not access to a device, it is access to what the device can do. A smartphone asks for typing, English menus, small buttons, and memory of where each feature lives. People who speak comfortably but read slowly, or read only their own script, are shut out of reminders, payments, notes and calendars that everyone else uses daily.
 
 Three costs follow:
 
-1. **Health.** Missed and doubled doses. In the study above, more than half of rural elderly patients with two chronic diseases were not adherent, and memory, vision and education were all significantly associated with non-adherence. Those are exactly the barriers a spoken, photo-backed reminder removes.
+1. **Health.** Missed and doubled doses. In the Udupi study above, more than half of rural elderly people with both hypertension and type 2 diabetes were not adherent, and memory, vision and education were all significantly associated with non-adherence. Those are exactly the barriers a spoken, photo-backed reminder removes.
 2. **Independence.** Small daily things (where the locker key is, how much the milkman is owed, when the electrician comes) are kept in memory, and slip. Each slip means calling a son or daughter.
 3. **Worry for the family.** Children living in another city cannot see whether a parent took the evening tablet, so they call to ask, every day.
 
 ## 2. Who Medha is for
 
-### Size of the opportunity (estimates, with the arithmetic shown)
+### The opportunity, in published figures
 
-| Group | Estimate | How it is derived |
+| Group | Published figure | What it tells us |
 |---|---|---|
-| Older Indians in a home with a smartphone | **about 127 million** | 149 million aged 60+ × 85.5% of households owning a smartphone. Assumes older people's homes own smartphones at the national rate; an approximation, not a survey figure. |
-| By 2050 | **about 297 million** | 347 million × 85.5%, holding today's ownership rate (likely an underestimate as ownership rises). |
-| People aged 15+ not using the internet | **30%** of adults | CMS: Telecom 2025; the gap is widest for women and in rural areas. |
-| People reached by Medha's six languages | **about 64%** by mother tongue | Census 2011 mother-tongue shares: Hindi 43.6%, Bengali 8.0%, Marathi 6.9%, Tamil 5.7%; Hinglish and English widen the reach further. |
+| Indians aged 60+ in 2022 | **149 million** | A large existing population that needs support every day |
+| Indians aged 60+ projected for 2050 | **347 million** | The need more than doubles within a generation |
+| Households with at least one smartphone, 2025 | **85.5%** | The device is already present in most homes |
+| People aged 15+ who used the internet in the last three months, 2025 | **70%** (women 63.1%) | Access does not mean use; the gap is widest for women |
+| Mother tongue Hindi, Bengali, Marathi or Tamil, the Indian languages Medha speaks | **about 64%** of Indians | Sum of the Census 2011 shares (43.6% + 8.0% + 6.9% + 5.7%); Hinglish and English widen the reach |
+
+Medha does not claim an addressable-market number: household smartphone ownership and individual age counts have different denominators, and multiplying them would overstate the reach.
 
 ### Primary, secondary and wider users
 
@@ -179,7 +182,7 @@ Every line below is implemented and can be checked in the named file.
 2. **It remembers everyday life, not only medicines.** "Locker ki chaabi almirah mein hai", "doodhwale ko 600 dene hain", "beta bol raha tha electrician guruvaar ko aayega". Then "chaabi kahan hai?" is answered with when it was told.
 3. **It never acts on a mishearing.** A number or UPI ID heard by speech recognition is read back digit by digit before it is used; "galat hai" replaces it in the same conversation. Money always leaves through the person's own UPI app and PIN.
 4. **It keeps family in the loop without watching.** The family page shows medicines and plans, never memories, and sends a **push alert when a dose is skipped or 30 minutes late**.
-5. **It works without the cloud.** The on-phone engine handles common requests in 0.3 ms with no internet; every cloud step has a fallback.
+5. **It is local-first.** The on-phone engine handles supported requests in 0.3 ms with no network call, and every cloud step has a fallback, so a failed provider never ends the conversation.
 6. **It measures itself.** Accuracy is measured on sentences the rules were never tuned on; speed is measured on the live server; the limits are written down.
 
 **Design choices compared with common patterns**
@@ -187,7 +190,7 @@ Every line below is implemented and can be checked in the named file.
 | Common pattern in phone apps | Medha's choice | Why |
 |---|---|---|
 | A form per task (reminder app, payment app, notes app) | One conversation for all tasks | No menus to learn |
-| English-first interface | Six Indian languages; replies follow the spoken language | 89% of Indians do not speak English |
+| English-first interface | Six Indian languages; replies follow the spoken language | About 89% of Indians do not report English as any of their languages (Census 2011) |
 | One command, one answer | Multi-turn: asks for what is missing, keeps the thread until the task is done | Real requests are incomplete ("Ankita ko paise bhejne hain") |
 | Acts on what it heard | Reads back numbers and names; asks for a yes before calls and money | Speech recognition makes mistakes; money cannot be recalled |
 | Needs the internet | On-phone engine first, cloud when it helps | Patchy networks; privacy |
@@ -203,7 +206,7 @@ flowchart TB
         UI["Talk screen<br/>thread, choices, mic"]
         WAKE["Wake word<br/>wake.js"]
         VOICE["Listen and speak<br/>voice.js"]
-        ENGINE["On-phone engine<br/>brain.js, parser.js<br/>0.3 ms, offline"]
+        ENGINE["On-phone engine<br/>brain.js, parser.js<br/>0.3 ms, no network call"]
         CONVO["Conversation<br/>app.js: questions, read-backs,<br/>corrections, reminders"]
         NOTES["Notes and hisaab<br/>notes.js: PDF on canvas"]
         STORE[("On-phone storage<br/>memories, people, medicines,<br/>notes, photos")]
@@ -287,9 +290,9 @@ flowchart TD
 
 ### Fallbacks at every step
 
-| Step | First choice | Fallback | With no keys or no internet |
+| Step | First choice | Fallback | With no API keys |
 |---|---|---|---|
-| Speech to text | Sarvam `saaras:v4` (Indian languages; the person's own names sent as key terms) | Groq `whisper-large-v3-turbo` | The phone's or browser's recogniser |
+| Speech to text | Sarvam `saaras:v4` (Indian languages; the person's own names sent as key terms) | Groq `whisper-large-v3-turbo` | The phone's or browser's recogniser (with no network only where the device has offline language packs) |
 | Understanding | Groq `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | Sarvam `sarvam-105b`, OpenRouter, any OpenAI-compatible API | On-phone engine |
 | Voice | Sarvam `bulbul:v3` | — | The phone's own voice |
 | Notes | AI tidies into points or a table | — | On-phone hisaab parser |
@@ -301,7 +304,7 @@ The AI fallback reads each provider's own retry hint, waits up to 2 seconds on t
 
 | Decision | Alternative considered | Why this one |
 |---|---|---|
-| On-phone engine before the AI | Send everything to the AI | Speed (0.3 ms vs about 1 s), works offline, private memories and secrets never leave the phone, free |
+| On-phone engine before the AI | Send everything to the AI | Speed (0.3 ms vs about 1 s), no network call, private memories and secrets never leave the phone, free |
 | The AI returns actions in a fixed schema, validated on the server and again on the phone | Let the AI call tools freely | The AI's output is untrusted input; nothing it says can send money or messages by itself |
 | Memories stored on the phone | A cloud database | Privacy by default; no account needed; the server has nothing to leak |
 | PDF drawn on a canvas and written as JPEG pages | A PDF library with embedded fonts | Devanagari, Bengali and Tamil shape correctly with the phone's own fonts; no dependency |
@@ -325,7 +328,8 @@ More detail: [docs/ENGINEERING.md](docs/ENGINEERING.md).
 | Family view | Medicines, today's doses, plans and alerts. Never memories, notes or contacts. |
 | Medical scope | Medha repeats instructions and reminds. It never gives medical advice or changes a dose. |
 | API keys | On the server only, never in the browser or the APK. |
-| Abuse | Per-IP rate limits on every API route; only the app's own origins may call the API. |
+| API access | Per-IP rate limits on every API route; the family routes share one budget per address, so family codes cannot be guessed quickly. Cross-origin browser access is allowed only for the app's own pages (CORS): this stops other websites, not scripts, and is not authentication. Provider keys stay on the server. |
+| Family page access | Reached with a random 6-character code (about 1 billion combinations). It carries only medicines, today's doses and plans, so a leaked code exposes no memories, notes or contacts. |
 
 ## 9. Measured results
 
@@ -350,7 +354,7 @@ All numbers come from scripts in this repository and can be re-run.
 
 **Reliability under load.** The same benchmark found 9 of 15 AI requests failing under the free Groq limits. The fallback was rebuilt to respect each provider's retry hint; afterwards 20 of 20 succeeded ([commit](https://github.com/Ayushpani/medha/commit/5981b88)).
 
-**Tests.** 61 unit and server tests; line coverage 94% for the on-phone engine, 97% for the medicine parser and the family alerts, 84% for the AI client; browser end-to-end tests of the whole app with no keys; a docker build. All run in CI on every push. Raw results: [`docs/eval-results.json`](docs/eval-results.json), [`docs/benchmarks.json`](docs/benchmarks.json).
+**Tests.** 62 unit and server tests; line coverage 94% for the on-phone engine, 97% for the medicine parser and the family alerts, 84% for the AI client; browser end-to-end tests of the whole app with no keys; a docker build. All run in CI on every push. Raw results: [`docs/eval-results.json`](docs/eval-results.json), [`docs/benchmarks.json`](docs/benchmarks.json).
 
 ## 10. Try it in two minutes
 
@@ -427,7 +431,7 @@ The APK is built by [`.github/workflows/apk.yml`](.github/workflows/apk.yml) on 
 ## 13. Testing
 
 ```bash
-npm test             # 61 unit and server tests
+npm test             # 62 unit and server tests
 npm run coverage     # the same, with line coverage
 npm run eval         # accuracy of the on-phone engine, development and held-out sets
 npm run e2e          # the whole app in headless Chrome, no keys (server running on :3000)
@@ -437,7 +441,7 @@ node scripts/bench.mjs [url]   # speed against a running server
 | Test | What it proves |
 |---|---|
 | `test/brain.test.js`, `test/parser.test.js` | Intents, Hinglish and Devanagari, numbers said as words, phone numbers and UPI IDs from speech, dates and times, people matching, privacy and secrets |
-| `test/server.test.js` | The real server with no keys: health, family sharing and validation, memories never shared, allowed origins, rate limits, alerts |
+| `test/server.test.js` | The real server with no keys: health, family sharing and validation, memories never shared, allowed origins, rate limits (including guessing family codes), alerts |
 | `test/agent-sanitize.test.js` | The AI's plan as untrusted input |
 | `test/notes.test.js` | Starting, ending and sharing a note in several languages, hisaab parsing without the AI, totals, and a valid PDF file |
 | `test/llm-fallback.test.js` | The fallback chain under free-tier rate limits |
@@ -456,6 +460,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the tests with 
 - **Opening another app from the web needs a tap.** Browsers do not let a spoken yes alone open the dialler, a UPI app or YouTube, so the web app shows one large button. The Android app opens them directly.
 - **Free hosting.** Render's free storage is wiped on redeploy; family sharing and alert subscriptions recover at the next sync, and memories are unaffected because they live on the phone. Under heavy use, the slowest AI replies take a few seconds while a free-tier limit is waited out.
 - **The on-phone engine is strongest in Hindi and Hinglish.** Marathi (75% on the held-out set), Bengali and Tamil are covered for common commands; the AI handles the rest.
+- **No user accounts.** The family page is protected by its random code and rate limits, not by a login. Anyone with the code can see the medicines and plans on it, never memories.
 - **Data lives on one phone.** Clearing the browser or uninstalling the app removes memories and notes.
 - **Not yet tested with older users at scale.** The design follows the barriers named in the research above; a field study is the first item of the plan below.
 
@@ -503,7 +508,7 @@ public/
   js/app.js                 The conversation: questions, read-backs, corrections, reminders, screens
   js/brain.js               On-phone engine: intents, phone commands, dates, numbers, people, privacy, recall
   js/parser.js              Medicine instructions
-  js/notes.js               Notes and hisaab: commands, offline parser, totals, PDF, sharing
+  js/notes.js               Notes and hisaab: commands, parser without the AI, totals, PDF, sharing
   js/device.js              Phone controls: native plugin bridge and web fallbacks
   js/voice.js, js/wake.js   Listening, speaking, wake word
   js/lock.js                Fingerprint lock and encryption
@@ -520,12 +525,12 @@ docs/                       Engineering notes, measured results, screens, the an
 
 1. UNFPA India and IIPS, *India Ageing Report 2023*: 149 million aged 60+ in 2022 (10.5%), 347 million (20.8%) by 2050, older population +134% and 80+ +279% between 2022 and 2050, elderly to outnumber children by 2046. [Press release](https://india.unfpa.org/en/news/india-ageing-elderly-make-20-population-2050-unfpa-report) · [Report PDF](https://india.unfpa.org/sites/default/files/pub-pdf/iar_2023_rgb_web.pdf)
 2. Ministry of Statistics and Programme Implementation, *Comprehensive Modular Survey: Telecom 2025* (NSS 80th round): 85.5% of households own a smartphone; 70% of people aged 15+ used the internet in the last three months (women 63.1%, men 76.7%). [Summary](https://ruralindiaonline.org/en/library/resource/comprehensive-modular-survey-telecom-2025)
-3. Census of India 2011, language data: Hindi the mother tongue of 43.6%; English spoken by about 10.6% at any level; Bengali 8.0%, Marathi 6.9%, Tamil 5.7%. [Language Atlas of India 2011](https://ruralindiaonline.org/gu/library/resource/language-atlas-of-india-2011/) · [Summary of the language tables](https://en.wikipedia.org/wiki/List_of_languages_by_number_of_native_speakers_in_India)
+3. Office of the Registrar General, *Census of India 2011, Language, Paper 1 of 2018* (table C-16): mother tongue Hindi 43.63%, Bengali 8.03%, Marathi 6.86%, Tamil 5.70%. [Census catalogue entry](https://censusindia.gov.in/nada/index.php/catalog/42458). English as a first, second or third language, about 10.6%: Census 2011 bilingualism and trilingualism table C-17.
 4. Jeyalakshmi K. et al., "Determinants of medication non-adherence among the elderly with co-existing hypertension and type 2 diabetes mellitus in rural areas of Udupi District", *Patient Preference and Adherence*, 2023: 55.6% non-adherent; memory, vision and education associated. [PubMed 37465058](https://pubmed.ncbi.nlm.nih.gov/37465058/) · [Full text](https://pmc.ncbi.nlm.nih.gov/articles/PMC10351531/)
 5. Factors influencing adherence to non-communicable disease medication in India, secondary analysis of WHO SAGE-2: average adherence 51%. [PMC10603298](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10603298/)
 6. IIPS, *Longitudinal Ageing Study in India (LASI) Wave 1, 2017–18*, elderly fact sheet: 5.7% of adults 60+ live alone (women 9.0%, men 2.6%). [Fact sheet PDF](https://www.iipsindia.ac.in/sites/default/files/other_files/LASI_W1_Elderly_India.pdf)
 
-Estimates in [Section 2](#2-who-medha-is-for) multiply these published figures and are labelled as estimates.
+The only derived figure, the 64% language reach in [Section 2](#2-who-medha-is-for), is a sum of published Census shares.
 
 ## Credits and license
 

@@ -101,7 +101,7 @@ Raw numbers: `docs/benchmarks.json`.
 
 | What | How | Count |
 |---|---|---|
-| Unit and server tests | `npm test` (Node's built-in runner) | 61 |
+| Unit and server tests | `npm test` (Node's built-in runner) | 62 |
 | Coverage | `npm run coverage` | `brain.js` 94% lines, `parser.js` 97%, `family-alerts.js` 97%, `llm.js` 84% |
 | Engine accuracy | `npm run eval -- --strict` | 133 labelled sentences, 6 languages |
 | Browser end to end, no keys | `npm run e2e` (headless Chrome) | onboarding, memories, medicines, payments, calls, WhatsApp, reminders, fingerprint lock, voice flow |
@@ -109,7 +109,7 @@ Raw numbers: `docs/benchmarks.json`.
 
 What the server tests cover (`test/server.test.js`): health and config with no keys, the app and family page served,
 family sharing validation, that memories are never shared, family alert subscriptions refused when insecure, which
-origins may call the API, a clean 404, and rate limiting. The AI fallback under rate limits is tested with a stand-in
+origins get CORS headers (browsers only; not authentication), a clean 404, and rate limiting, including one shared budget per address for all family codes so codes cannot be guessed quickly. The AI fallback under rate limits is tested with a stand-in
 provider (`test/llm-fallback.test.js`).
 
 CI (`.github/workflows/ci.yml`) runs on every push: tests with coverage, the accuracy floors, the browser end-to-end

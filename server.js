@@ -60,9 +60,10 @@ app.use(express.static(path.join(__dirname, 'public'), {
 // ---------- Simple per-IP rate limit, so a public link cannot drain free API quotas ----------
 
 const hits = new Map();
-function limit(perMinute) {
+// group: count several paths together (every family code shares one budget, so codes cannot be guessed quickly).
+function limit(perMinute, group) {
   return (req, res, next) => {
-    const key = req.ip + '|' + req.path;
+    const key = req.ip + '|' + (group || req.path);
     const now = Date.now();
     const entry = hits.get(key) || { count: 0, reset: now + 60_000 };
     if (now > entry.reset) { entry.count = 0; entry.reset = now + 60_000; }
@@ -255,7 +256,7 @@ function scheduleSave() {
 
 const CODE_RE = /^[A-Z0-9]{6}$/;
 
-app.get('/api/family/:code', (req, res) => {
+app.get('/api/family/:code', limit(60, 'family-read'), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   if (!CODE_RE.test(code)) return res.status(400).json({ error: 'bad_code' });
   const entry = family.get(code);
@@ -263,7 +264,7 @@ app.get('/api/family/:code', (req, res) => {
   res.json(entry);
 });
 
-app.put('/api/family/:code', limit(60), express.json({ limit: '200kb' }), (req, res) => {
+app.put('/api/family/:code', limit(60, 'family-write'), express.json({ limit: '200kb' }), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   if (!CODE_RE.test(code)) return res.status(400).json({ error: 'bad_code' });
   const { name, appLang, meds, log, alerts, events, tz } = req.body || {};
@@ -284,7 +285,7 @@ app.put('/api/family/:code', limit(60), express.json({ limit: '200kb' }), (req, 
 });
 
 // A family phone turns on alerts for missed medicines (see server/family-alerts.js).
-app.post('/api/family/:code/alerts', limit(20), express.json({ limit: '10kb' }), async (req, res) => {
+app.post('/api/family/:code/alerts', limit(20, 'family-alerts'), express.json({ limit: '10kb' }), async (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   if (!CODE_RE.test(code)) return res.status(400).json({ error: 'bad_code' });
   if (!pushReady()) return res.status(503).json({ error: 'push_unavailable' });

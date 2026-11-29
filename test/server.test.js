@@ -91,3 +91,12 @@ test('rate limits stop a flood', async () => {
   }
   assert.ok(limited, 'expected 429 within 70 requests (limit is 60 a minute)');
 });
+
+test('family codes cannot be guessed quickly: all codes share one budget per address', async () => {
+  let limited = false;
+  for (let i = 0; i < 70 && !limited; i++) {
+    const r = await fetch(BASE + '/api/family/G' + String(i).padStart(5, '0'));
+    if (r.status === 429) limited = true;
+  }
+  assert.ok(limited, 'expected 429 within 70 different codes (limit is 60 a minute)');
+});

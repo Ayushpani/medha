@@ -29,7 +29,7 @@
   </style>
   <rect class="bg" width="960" height="380" rx="20"/>
   <text x="40" y="44" style="font-size:22px;font-weight:700">One turn of a Medha conversation</text>
-  <text x="40" y="68" class="s">Every step has a fallback, so the turn still finishes with no internet and no keys.</text>
+  <text x="40" y="68" class="s">Every step has a fallback, so a failed cloud service never ends the conversation.</text>
 
   <!-- rail and moving flow -->
   <path class="rail" d="M95 145 H865"/>

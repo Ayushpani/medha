@@ -4,7 +4,7 @@
     "total": 83,
     "correct": 83,
     "accuracy": 1,
-    "microsPerSentence": 426,
+    "microsPerSentence": 626,
     "byLanguage": {
       "hinglish": {
         "n": 48,
@@ -123,7 +123,7 @@
     "total": 50,
     "correct": 47,
     "accuracy": 0.94,
-    "microsPerSentence": 144,
+    "microsPerSentence": 181,
     "byLanguage": {
       "hinglish": {
         "n": 25,
