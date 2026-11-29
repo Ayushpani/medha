@@ -1,6 +1,8 @@
 // LLM access with a fallback chain.
 // Providers are tried in order: Groq (fastest), then each OpenRouter model, then any OpenAI-compatible API.
-// A model that fails is put on a cooldown so the next request goes straight to one that works.
+// A model that fails is put on a cooldown so the next request goes straight to one that works. A rate limit
+// cools down only for as long as the provider asks ("try again in 0.9 s"), and a short wait is waited out,
+// because the free Groq tier allows about 8,000 tokens a minute per model and one Medha request is about 3,000.
 
 import { sarvamConfigured, sarvamFetch } from './sarvam.js';
 
@@ -64,16 +66,28 @@ const cooldown = new Map();
 let lastGood = null;
 
 function cooldownFor(err) {
-  if (err.status === 429) return 60_000;            // rate limited: try again in a minute
+  if (err.status === 429) return err.retryAfterMs ? Math.min(60_000, err.retryAfterMs + 250) : 15_000;
   if (err.status === 401 || err.status === 403) return 30 * 60_000; // bad key
   if (err.status === 404 || err.status === 400) return 10 * 60_000; // unknown model or bad request
-  return 20_000;                                    // timeout, 5xx, bad JSON
+  if (err.message === 'bad_json') return 5_000;     // one odd reply says little about the next
+  return 20_000;                                    // timeout, 5xx
 }
+
+// "Please try again in 892.5ms" / "in 1.2s" in the error text, or a Retry-After header, as milliseconds.
+export function retryAfterMs(message, header) {
+  const m = String(message || '').match(/try again in\s+([\d.]+)\s*(ms|s)\b/i);
+  if (m) return Math.ceil(Number(m[1]) * (m[2].toLowerCase() === 's' ? 1000 : 1));
+  const h = Number(header);
+  return Number.isFinite(h) && h > 0 ? h * 1000 : null;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Pull a JSON object out of a reply, even if the model wrapped it in a code fence or added words.
 export function extractJSON(text) {
   if (!text) return null;
-  const cleaned = String(text).replace(/```(?:json)?/gi, '').trim();
+  // Reasoning models may put their thinking in <think> tags before the answer.
+  const cleaned = String(text).replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?/gi, '').trim();
   try { return JSON.parse(cleaned); } catch { /* try the outermost braces */ }
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
@@ -101,6 +115,7 @@ async function callOnce(provider, model, messages, timeoutMs, useJsonMode) {
     if (!res.ok) {
       const err = new Error((data.error && (data.error.message || data.error.code)) || 'http_' + res.status);
       err.status = res.status;
+      if (res.status === 429) err.retryAfterMs = retryAfterMs(err.message, res.headers && res.headers.get && res.headers.get('retry-after'));
       throw err;
     }
     const content = data.choices?.[0]?.message?.content;
@@ -129,29 +144,60 @@ function candidates() {
 export async function chatJSON(messages, { timeoutMs = 4500, budgetMs = 8000 } = {}) {
   if (!llmConfigured) { const e = new Error('key_not_set'); e.code = 'key_not_set'; throw e; }
   const started = Date.now();
+  const left = () => budgetMs - (Date.now() - started);
   const errors = [];
-  for (const [provider, model] of candidates()) {
+
+  async function attempt(provider, model) {
     const id = provider.name + ':' + model;
-    if ((cooldown.get(id) || 0) > Date.now()) continue;
-    const left = budgetMs - (Date.now() - started);
-    if (left < 1500) break;
     try {
       let json;
       try {
-        json = await callOnce(provider, model, messages, Math.min(timeoutMs, left), true);
+        json = await callOnce(provider, model, messages, Math.min(timeoutMs, left()), true);
       } catch (err) {
         // Some models refuse JSON mode. Retry once without it; we parse the JSON ourselves.
         if (err.status !== 400 && err.status !== 404 && err.status !== 422) throw err;
-        json = await callOnce(provider, model, messages, Math.min(timeoutMs, budgetMs - (Date.now() - started)), false);
+        json = await callOnce(provider, model, messages, Math.min(timeoutMs, left()), false);
       }
       lastGood = id;
+      cooldown.delete(id);
       return { json, model: id, ms: Date.now() - started };
     } catch (err) {
       errors.push(id + ' -> ' + err.message);
-      console.warn('LLM fallback:', id, 'failed (' + (err.status || '') + ' ' + String(err.message).slice(0, 120) + '), trying the next model');
+      console.warn('LLM fallback:', id, 'failed (' + (err.status || '') + ' ' + String(err.message).slice(0, 120) + ')');
       cooldown.set(id, Date.now() + cooldownFor(err));
+      // Rate limited for under two seconds: waiting is faster than a weaker model, if the budget allows.
+      if (err.status === 429 && err.retryAfterMs && err.retryAfterMs <= 2000 && left() > err.retryAfterMs + 2000) {
+        await sleep(err.retryAfterMs + 150);
+        try {
+          const json = await callOnce(provider, model, messages, Math.min(timeoutMs, left()), true);
+          lastGood = id;
+          cooldown.delete(id);
+          return { json, model: id, ms: Date.now() - started };
+        } catch (again) {
+          errors.push(id + ' (after waiting) -> ' + again.message);
+          cooldown.set(id, Date.now() + cooldownFor(again));
+        }
+      }
+      return null;
     }
   }
+
+  for (const [provider, model] of candidates()) {
+    if ((cooldown.get(provider.name + ':' + model) || 0) > Date.now()) continue;
+    if (left() < 1500) break;
+    const r = await attempt(provider, model);
+    if (r) return r;
+  }
+  // Everything is cooling down: wait for the first model to be free again, if that fits in the budget.
+  const soonest = candidates()
+    .map(([p, m]) => ({ p, m, at: cooldown.get(p.name + ':' + m) || 0 }))
+    .sort((a, b) => a.at - b.at)[0];
+  if (soonest && left() - Math.max(0, soonest.at - Date.now()) > 2000) {
+    await sleep(Math.max(0, soonest.at - Date.now()));
+    const r = await attempt(soonest.p, soonest.m);
+    if (r) return r;
+  }
+  if (!errors.length) errors.push('every model was cooling down');
   const e = new Error('all_models_failed');
   e.code = 'llm_failed';
   e.errors = errors;
