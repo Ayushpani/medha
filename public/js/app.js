@@ -162,7 +162,7 @@ function enterTalk() {
 // Show and speak a reply. choices: backup buttons; note: small text under the reply.
 // listen: this reply is a question, so after speaking the app listens for the answer by itself (hands-free).
 let sayId = 0;
-async function say(text, { choices = [], note = '', heard, listen: expectAnswer = false, speech = null } = {}) {
+async function say(text, { choices = [], note = '', heard, listen: expectAnswer = false, speech = null, secret = false } = {}) {
   clearTimeout(convo.returnTimer);
   const id = ++sayId;
   // What the voice says: given by the caller, the AI's own "speak" version of its reply, or the Hindi twin of a
@@ -180,7 +180,8 @@ async function say(text, { choices = [], note = '', heard, listen: expectAnswer 
   setChoices(choices);
   setTalk('reply');
   scrollThread();
-  pushHistory('assistant', text);
+  // A private memory read out after the fingerprint is never kept in the history the AI sees.
+  pushHistory('assistant', secret ? '(told a private memory after the fingerprint)' : text);
   const timing = convo.timing;
   convo.timing = null;
   if (timing && timing.think == null) timing.think = Date.now() - timing.heardAt;
@@ -459,7 +460,7 @@ async function handleText(text, meta = {}) {
   }
 
   // Private things stay on the phone: saving and asking about them never reaches the agent.
-  if (local.intent === 'save' && (local.private || state.settings.lockAll)) return savePrivate(cleanMemoryText(text), local.subject);
+  if (local.intent === 'save' && (local.private || state.settings.lockAll)) { hideLastSaid(); return savePrivate(cleanMemoryText(text), local.subject); }
   if (local.intent === 'question') {
     const priv = matchPrivate(text);
     if (priv) return revealPrivate(priv);
@@ -537,6 +538,8 @@ async function executePlan(plan, text, local) {
         break;
       }
       case 'update_memory': {
+        const old = getMemory(a.id);
+        if (old && old.private && a.text) return savePrivate(a.text, old.subject);   // re-encrypted after the fingerprint
         const m = updateMemory(a.id, { text: a.text, subject: a.subject || undefined });
         if (m) savedMemory = m;
         break;
@@ -681,7 +684,8 @@ async function savePrivate(text, subject) {
   const finish = async (key) => {
     const enc = key ? await encryptText(key, text) : null;
     if (old) removeMemory(old.id);
-    const m = addMemory({ text, subject, kind: 'place', private: true, enc });
+    const m = addMemory({ text: enc ? '' : text, subject: subject || text.split(' ').slice(0, 3).join(' '), kind: 'place', private: true, enc });
+    if (key) await protectPrivate(key);
     convo.pending = { kind: 'undo', id: m.id, subject };
     renderHome();
     return say(t('r_saved_private', { subject }), { choices: undoChoices() });
@@ -714,6 +718,24 @@ async function savePrivate(text, subject) {
   if (convo.pending && convo.pending.kind === 'private_save') attempt(true);
 }
 
+// The sentence that held a secret is replaced in the short history the AI sees with a note that one was said.
+function hideLastSaid() {
+  const h = [...state.history].reverse().find((x) => x.role === 'user');
+  if (h) { h.text = '(said a private memory)'; save(); }
+}
+
+// Private memories saved before the lock existed (or on a phone without one) are encrypted as soon as a key is
+// available, and their plain text is dropped, so nothing private stays readable in the phone's storage.
+async function protectPrivate(key) {
+  let changed = false;
+  for (const m of state.memories) {
+    if (!m.private) continue;
+    if (!m.enc && m.text) { m.enc = await encryptText(key, m.text); changed = true; }
+    if (m.enc && m.text) { m.text = ''; changed = true; }
+  }
+  if (changed) save();
+}
+
 // Lock something that was saved openly ("isko raaz bana do").
 async function makePrivate(id) {
   const m = getMemory(id);
@@ -731,15 +753,18 @@ function matchPrivate(query) {
 // "Chaabi kahan rakhi hai?" for a locked memory: ask for the fingerprint, then answer.
 // A failed check answers "Mujhe yaad nahi" and is recorded, so the elder hears later that someone asked.
 async function revealPrivate(memory) {
-  if (!state.lock) return answerMemory(memory);
+  if (!state.lock && !(await lockSupported())) return answerMemory(memory);   // this phone has no fingerprint check
   if (sessionOpen() && (!memory.enc || session.key)) {
     let text = memory.text;
     if (memory.enc) { try { text = await decryptText(session.key, memory.enc); } catch { text = null; } }
-    if (text) { session.until = Date.now() + SESSION_MS; return say(recallLine(memory.updatedAt, text)); }
+    if (text) { session.until = Date.now() + SESSION_MS; return say(recallLine(memory.updatedAt, text), { secret: true }); }
   }
   const attempt = async (auto) => {
     const started = Date.now();
-    const res = await fingerprint(() => unlock(state.lock));
+    const res = await fingerprint(async () => {
+      if (!state.lock) { state.lock = await setupLock(state.name); save(); }
+      return unlock(state.lock);
+    });
     if (res.busy) return;
     if (!res.ok && auto && (res.quick || Date.now() - started < 800)) return;   // needs a tap: the button is on screen
     convo.pending = null;
@@ -754,7 +779,8 @@ async function revealPrivate(memory) {
       return say(t('r_private_fail'));
     }
     openSessionWith(res);
-    return say(recallLine(memory.updatedAt, text));
+    if (res.key) await protectPrivate(res.key);
+    return say(recallLine(memory.updatedAt, text), { secret: true });
   };
   convo.pending = { kind: 'private_reveal' };
   await say(t('r_private_ask'), {
@@ -2642,6 +2668,11 @@ function wire() {
 }
 
 async function init() {
+  // Older versions kept a private memory's text next to its encrypted copy: drop the readable one.
+  if (state.memories.some((m) => m.private && m.enc && m.text)) {
+    for (const m of state.memories) if (m.private && m.enc) m.text = '';
+    save();
+  }
   setLang(state.appLang || (navigator.language && navigator.language.startsWith('en') ? 'hinglish' : 'hi'));
   applyI18n();
   wire();

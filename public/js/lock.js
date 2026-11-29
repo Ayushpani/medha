@@ -2,7 +2,12 @@
 // The app never sees the fingerprint: the phone checks it and only says yes or no.
 // Where the browser supports the PRF extension, the passkey also gives us an encryption key,
 // so private memories are stored encrypted and can only be read after the check.
-// Limitation: on the web the phone may offer its screen PIN as a fallback; the native app can require biometrics only.
+// Limitation: on the web the phone may offer its screen PIN as a fallback.
+// Android WebViews have no WebAuthn, so inside the Android app the lock is native (MedhaDevicePlugin.lockSetup /
+// lockOpen): a Keystore key usable only after a strong biometric wraps the memory key. Same AES-GCM either way.
+
+import { isNativeApp, nativeCall } from './device.js';
+import { t } from './i18n.js';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -18,7 +23,13 @@ const b64u = {
 let cachedKey = null;
 let cachedUntil = 0;
 
+const raw = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const promptText = () => ({ title: 'Medha', subtitle: t('r_private_ask'), cancel: t('cancel') });
+
 export async function lockSupported() {
+  if (isNativeApp) {
+    try { return Boolean((await nativeCall('lockAvailable')).available); } catch { return false; }
+  }
   try {
     return Boolean(window.PublicKeyCredential && window.isSecureContext
       && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
@@ -33,6 +44,12 @@ async function keyFromPrf(bytes) {
 
 // Create the passkey. Returns { credId, prf, salt } to keep in state, or throws.
 export async function setupLock(displayName) {
+  if (isNativeApp) {
+    const r = await nativeCall('lockSetup', promptText());
+    cachedKey = await keyFromPrf(raw(r.key));
+    cachedUntil = Date.now() + 120_000;
+    return { native: true, prf: true, wrapped: r.wrapped, iv: r.iv };
+  }
   const salt = crypto.getRandomValues(new Uint8Array(32));
   const cred = await navigator.credentials.create({
     publicKey: {
@@ -59,6 +76,17 @@ export async function setupLock(displayName) {
 export async function unlock(lock) {
   if (!lock) return { ok: false };
   if (cachedKey && Date.now() < cachedUntil) return { ok: true, key: cachedKey };
+  if (lock.native) {
+    if (!isNativeApp) return { ok: false };
+    try {
+      const r = await nativeCall('lockOpen', { ...promptText(), wrapped: lock.wrapped, iv: lock.iv });
+      cachedKey = await keyFromPrf(raw(r.key));
+      cachedUntil = Date.now() + 120_000;
+      return { ok: true, key: cachedKey };
+    } catch {
+      return { ok: false };
+    }
+  }
   try {
     const assertion = await navigator.credentials.get({
       publicKey: {

@@ -39,6 +39,19 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import android.util.Base64;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
+import android.security.keystore.KeyProperties;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+import java.security.KeyStore;
+import java.security.SecureRandom;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -116,6 +129,115 @@ public class MedhaDevicePlugin extends Plugin {
     protected void handleOnDestroy() {
         if (tts != null) tts.shutdown();
         main.post(() -> { if (recognizer != null) recognizer.destroy(); setQuiet(false); });
+    }
+
+    // ---------- Fingerprint lock for private memories ----------
+    // Android WebViews have no WebAuthn, so the lock lives here. A 256-bit key in the Android Keystore can be used
+    // only right after a strong biometric check (fingerprint or secure face). It wraps a random memory key, which the
+    // web code uses with AES-GCM exactly like the browser's passkey key. Without the fingerprint the memory key,
+    // and so every private memory, cannot be read.
+
+    private static final String LOCK_ALIAS = "medha_lock_v1";
+
+    @PluginMethod
+    public void lockAvailable(PluginCall call) {
+        int r = BiometricManager.from(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        JSObject out = new JSObject();
+        out.put("available", r == BiometricManager.BIOMETRIC_SUCCESS);
+        out.put("enrolled", r != BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void lockSetup(PluginCall call) {
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (ks.containsAlias(LOCK_ALIAS)) ks.deleteEntry(LOCK_ALIAS);
+            KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            KeyGenParameterSpec.Builder b = new KeyGenParameterSpec.Builder(LOCK_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .setUserAuthenticationRequired(true);
+            if (Build.VERSION.SDK_INT >= 24) b.setInvalidatedByBiometricEnrollment(true);
+            kg.init(b.build());
+            SecretKey key = kg.generateKey();
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, key);
+            askFingerprint(call, cipher, (c) -> {
+                byte[] memoryKey = new byte[32];
+                new SecureRandom().nextBytes(memoryKey);
+                byte[] wrapped = c.doFinal(memoryKey);
+                JSObject out = new JSObject();
+                out.put("key", Base64.encodeToString(memoryKey, Base64.NO_WRAP));
+                out.put("wrapped", Base64.encodeToString(wrapped, Base64.NO_WRAP));
+                out.put("iv", Base64.encodeToString(c.getIV(), Base64.NO_WRAP));
+                return out;
+            });
+        } catch (Exception e) {
+            call.reject("lock_setup_failed", e);
+        }
+    }
+
+    @PluginMethod
+    public void lockOpen(PluginCall call) {
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            SecretKey key = (SecretKey) ks.getKey(LOCK_ALIAS, null);
+            if (key == null) { call.reject("no_lock"); return; }
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(call.getString("iv", ""), Base64.DEFAULT)));
+            final byte[] wrapped = Base64.decode(call.getString("wrapped", ""), Base64.DEFAULT);
+            askFingerprint(call, cipher, (c) -> {
+                JSObject out = new JSObject();
+                out.put("key", Base64.encodeToString(c.doFinal(wrapped), Base64.NO_WRAP));
+                return out;
+            });
+        } catch (KeyPermanentlyInvalidatedException e) {
+            call.reject("lock_invalidated");   // a new fingerprint was enrolled: the old key is gone by design
+        } catch (Exception e) {
+            call.reject("lock_open_failed", e);
+        }
+    }
+
+    private interface WithCipher { JSObject run(Cipher c) throws Exception; }
+
+    private void askFingerprint(PluginCall call, Cipher cipher, WithCipher then) {
+        final FragmentActivity activity = (FragmentActivity) getActivity();
+        activity.runOnUiThread(() -> {
+            final boolean[] done = { false };
+            BiometricPrompt prompt = new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            if (done[0]) return;
+                            done[0] = true;
+                            try {
+                                call.resolve(then.run(result.getCryptoObject().getCipher()));
+                            } catch (Exception e) {
+                                call.reject("lock_crypto_failed", e);
+                            }
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int code, CharSequence msg) {
+                            if (done[0]) return;
+                            done[0] = true;
+                            call.reject("lock_cancelled", String.valueOf(code));
+                        }
+                        // onAuthenticationFailed (a wrong finger) keeps the sheet open for another try.
+                    });
+            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(call.getString("title", "Medha"))
+                    .setSubtitle(call.getString("subtitle", ""))
+                    .setNegativeButtonText(call.getString("cancel", "Cancel"))
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    .build();
+            prompt.authenticate(info, new BiometricPrompt.CryptoObject(cipher));
+        });
     }
 
     // ---------- Torch, alarms, timers ----------
