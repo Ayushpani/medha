@@ -1,6 +1,6 @@
 // Service worker: makes the app installable, opens offline, and shows push reminders.
 
-const VERSION = 'medha-v3';
+const VERSION = 'medha-v4';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/manifest.webmanifest', '/icon.svg',
   '/js/app.js', '/js/ui.js', '/js/brain.js', '/js/parser.js', '/js/store.js', '/js/voice.js', '/js/i18n.js',
