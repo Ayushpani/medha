@@ -394,15 +394,21 @@ export function parseMoney(text) {
 }
 
 // Rank memories (and other things the user told us) against a question.
+// An encrypted private memory keeps only hashes of its keywords ("tags"), so a question can still find it
+// while its words stay unreadable in storage.
+const fnv = (s) => { let h = 0x811c9dc5; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
+export const tagWords = (text) => [...new Set(keywords(text))].map(fnv);
+
 export function rankMatches(query, items) {
   const q = new Set(keywords(query));
   if (!q.size) return [];
   const scored = [];
   for (const item of items) {
     const words = new Set(keywords((item.subject || '') + ' ' + (item.text || '') + ' ' + (item.extra || '')));
+    const tags = item.tags ? new Set(item.tags) : null;
     let score = 0;
     for (const w of q) {
-      if (words.has(w)) score += 2;
+      if (words.has(w) || (tags && tags.has(fnv(w)))) score += 2;
       else if ([...words].some((x) => x.length > 3 && w.length > 3 && (x.startsWith(w) || w.startsWith(x)))) score += 1;
     }
     if (score > 0) scored.push({ item, score });

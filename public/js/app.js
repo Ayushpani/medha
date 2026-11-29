@@ -458,6 +458,8 @@ async function handleText(text, meta = {}) {
   if (local.intent === 'question') {
     const priv = matchPrivate(text);
     if (priv) return revealPrivate(priv);
+    // Secrets locked by an earlier version have no tags yet: one fingerprint adds them, then the question is answered.
+    if (state.lock && state.memories.some((m) => m.private && m.enc && !m.tags)) return tagPrivateThen(text, meta);
   }
   if (['question', 'today'].includes(local.intent) && guardQuestions()) {
     if (!sessionOpen()) return askSessionThen(text, meta);
@@ -687,6 +689,8 @@ async function savePrivate(text, subject) {
     const enc = key ? await encryptText(key, text) : null;
     if (old) removeMemory(old.id);
     const m = addMemory({ text: enc ? '' : text, subject: subject || text.split(' ').slice(0, 3).join(' '), kind: 'place', private: true, enc });
+    m.tags = brain.tagWords(text);
+    save();
     if (key) await protectPrivate(key);
     convo.pending = { kind: 'undo', id: m.id, subject };
     renderHome();
@@ -733,9 +737,39 @@ async function protectPrivate(key) {
   for (const m of state.memories) {
     if (!m.private) continue;
     if (!m.enc && m.text) { m.enc = await encryptText(key, m.text); changed = true; }
+    if (!m.tags) {
+      let plain = m.text;
+      if (!plain && m.enc) { try { plain = await decryptText(key, m.enc); } catch { plain = ''; } }
+      m.tags = plain ? brain.tagWords(plain) : [];
+      changed = true;
+    }
     if (m.enc && m.text) { m.text = ''; changed = true; }
   }
   if (changed) save();
+}
+
+async function tagPrivateThen(text, meta) {
+  const attempt = async (auto) => {
+    const started = Date.now();
+    const res = await fingerprint(() => unlock(state.lock, { fresh: true }));
+    if (res.busy) return;
+    if (!res.ok && auto && (res.quick || Date.now() - started < 800)) return;   // needs a tap: the button is on screen
+    convo.pending = null;
+    if (!res.ok || !res.key) return say(t('r_private_fail'));
+    await protectPrivate(res.key);
+    const m = matchPrivate(text);
+    if (m) {
+      let plain = null;
+      try { plain = await decryptText(res.key, m.enc); } catch { /* unreadable */ }
+      if (plain) return say(recallLine(m.updatedAt, plain), { secret: true });
+    }
+    return handleText(text, { ...meta, unlocked: true });
+  };
+  convo.pending = { kind: 'private_reveal' };
+  await say(t('r_private_ask'), {
+    choices: [{ label: t('unlock_btn'), style: 'go', onClick: () => attempt(false) }, { label: t('cancel'), onClick: cancelPending }],
+  });
+  if (convo.pending && convo.pending.kind === 'private_reveal') attempt(true);
 }
 
 // Lock something that was saved openly ("isko raaz bana do").
