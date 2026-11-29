@@ -35,7 +35,7 @@ function render(data) {
       if (m.startDate === todayKey() && due.getTime() < m.createdAt) continue;
       const entry = log[m.id + '|' + time];
       let status = entry ? entry.status : 'pending';
-      if (status === 'pending' && time <= hhmm) status = 'due';
+      if (status === 'pending' && time <= hhmm) status = due.getTime() < Date.now() - 30 * 60_000 ? 'missed' : 'due';
       doses.push({ m, time, status });
     }
   }
@@ -82,6 +82,57 @@ function render(data) {
   $('updated').textContent = ago < 1 ? t('fam_updated_now') : t('fam_updated_ago', { n: ago });
 }
 
+// ---------- Alerts on this phone ----------
+// The server sends a notification here when a dose is skipped or not taken within 30 minutes.
+const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+function b64ToBytes(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+async function turnOnAlerts(silent) {
+  const btn = $('alertsBtn');
+  const note = $('alertsNote');
+  try {
+    if (!silent) {
+      const p = await Notification.requestPermission();
+      if (p !== 'granted') { note.textContent = t('fam_alerts_denied'); return; }
+    }
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    const keyRes = await fetch('/api/push/key');
+    if (!keyRes.ok) { note.textContent = t('fam_alerts_unavailable'); return; }
+    const { key } = await keyRes.json();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+    const res = await fetch('/api/family/' + code + '/alerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON() }) });
+    if (!res.ok) throw new Error('subscribe failed');
+    localStorage.setItem('medha-family-alerts-' + code, '1');
+    btn.hidden = true;
+    note.textContent = t('fam_alerts_on');
+  } catch {
+    if (!silent) note.textContent = t('fam_alerts_unavailable');
+  }
+}
+
+function setupAlerts() {
+  const box = $('alertsBox');
+  box.hidden = false;
+  $('alertsBtn').textContent = t('fam_alerts_btn');
+  if (!pushOk || (isIOS && !standalone)) {
+    $('alertsBtn').hidden = true;
+    $('alertsNote').textContent = isIOS ? t('fam_alerts_ios') : t('fam_alerts_unavailable');
+    return;
+  }
+  $('alertsBtn').addEventListener('click', () => turnOnAlerts(false));
+  // Already on: send the subscription again (free servers can forget it after a restart).
+  if (Notification.permission === 'granted' && localStorage.getItem('medha-family-alerts-' + code)) turnOnAlerts(true);
+}
+
 async function poll() {
   try {
     const res = await fetch('/api/family/' + code);
@@ -94,7 +145,7 @@ async function poll() {
 }
 
 if (/^[A-Z0-9]{6}$/.test(code)) {
-  poll();
+  poll().then(() => setupAlerts());
   setInterval(poll, 10_000);
 } else {
   applyI18n();

@@ -16,6 +16,7 @@ import { runAgent } from './server/agent.js';
 import { ttsConfigured, synthesize } from './server/tts.js';
 import { sttConfigured, sttProviders, transcribe } from './server/stt.js';
 import { initPush, pushReady, pushPublicKey, subscribe, setSchedule } from './server/push.js';
+import { initFamilyAlerts, addFamilySubscriber } from './server/family-alerts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -251,7 +252,7 @@ app.get('/api/family/:code', (req, res) => {
 app.put('/api/family/:code', limit(60), express.json({ limit: '200kb' }), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   if (!CODE_RE.test(code)) return res.status(400).json({ error: 'bad_code' });
-  const { name, appLang, meds, log, alerts, events } = req.body || {};
+  const { name, appLang, meds, log, alerts, events, tz } = req.body || {};
   if (!Array.isArray(meds)) return res.status(400).json({ error: 'bad_body' });
   family.set(code, {
     name: typeof name === 'string' ? name.slice(0, 40) : '',
@@ -260,10 +261,20 @@ app.put('/api/family/:code', limit(60), express.json({ limit: '200kb' }), (req, 
     log: log && typeof log === 'object' ? log : {},
     alerts: Array.isArray(alerts) ? alerts.slice(-20) : [],
     events: Array.isArray(events) ? events.slice(0, 20) : [],
+    tz: Number.isFinite(tz) && Math.abs(tz) <= 840 ? tz : -330,
     updatedAt: Date.now(),
   });
   if (family.size > 5000) family.delete(family.keys().next().value);
   scheduleSave();
+  res.json({ ok: true });
+});
+
+// A family phone turns on alerts for missed medicines (see server/family-alerts.js).
+app.post('/api/family/:code/alerts', limit(20), express.json({ limit: '10kb' }), async (req, res) => {
+  const code = String(req.params.code || '').toUpperCase();
+  if (!CODE_RE.test(code)) return res.status(400).json({ error: 'bad_code' });
+  if (!pushReady()) return res.status(503).json({ error: 'push_unavailable' });
+  if (!(await addFamilySubscriber(code, (req.body || {}).subscription))) return res.status(400).json({ error: 'bad_subscription' });
   res.json({ ok: true });
 });
 
@@ -274,6 +285,7 @@ app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.h
 
 await loadFamily();
 await initPush(DATA_DIR);
+await initFamilyAlerts(DATA_DIR, { entry: (code) => family.get(code), pushReady });
 app.listen(PORT, () => {
   console.log(`Medha running on http://localhost:${PORT}`);
   console.log(sttConfigured ? 'Speech: ' + sttProviders.join(' -> ') : 'Speech: browser recognition (no speech-to-text key set)');

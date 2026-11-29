@@ -1,6 +1,6 @@
 // Service worker: makes the app installable, opens offline, and shows push reminders.
 
-const VERSION = 'medha-v5';
+const VERSION = 'medha-v6';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/manifest.webmanifest', '/icon.svg',
   '/js/app.js', '/js/ui.js', '/js/brain.js', '/js/parser.js', '/js/store.js', '/js/voice.js', '/js/i18n.js',
@@ -52,8 +52,13 @@ self.addEventListener('notificationclick', (event) => {
   const target = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      // A family alert opens the family page; a reminder goes to the elder's app, never the other way round.
+      const wantFamily = target.startsWith('/family');
       for (const client of list) {
-        if ('focus' in client) { client.postMessage({ type: 'remind', url: target }); return client.focus(); }
+        const isFamily = new URL(client.url).pathname.startsWith('/family');
+        if (isFamily !== wantFamily || !('focus' in client)) continue;
+        if (!wantFamily) client.postMessage({ type: 'remind', url: target });
+        return client.focus();
       }
       return self.clients.openWindow(target);
     }),
