@@ -205,4 +205,6 @@ export default {
   upi_direct_btn: 'UPI ID se seedhe bhejein',
   r_location_who: 'Aapki location taiyaar hai. Kise bhejun?',
   pick_in_whatsapp_btn: 'WhatsApp mein chunein',
+  sample_btn: 'Namoone ke saath aazmaayein',
+  r_pay_by_number_shown: '{name} ka number neeche likha hai. UPI app kholiye, mobile number se bhejein chuniye, number daal kar {amount} rupaye daaliye. Naam mila kar hi PIN daaliye.',
 };

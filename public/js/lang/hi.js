@@ -205,4 +205,6 @@ export default {
   upi_direct_btn: 'UPI ID से सीधे भेजें',
   r_location_who: 'आपकी लोकेशन तैयार है। किसे भेजूँ?',
   pick_in_whatsapp_btn: 'WhatsApp में चुनें',
+  sample_btn: 'नमूने के साथ आज़माएँ',
+  r_pay_by_number_shown: '{name} का नंबर नीचे लिखा है। UPI ऐप खोलिए, मोबाइल नंबर से भेजें चुनिए, नंबर डालकर {amount} रुपये डालिए। नाम मिलाकर ही पिन डालिए।',
 };

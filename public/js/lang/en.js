@@ -205,4 +205,6 @@ export default {
   upi_direct_btn: 'Pay directly with UPI ID',
   r_location_who: 'Your location is ready. Who should I send it to?',
   pick_in_whatsapp_btn: 'Choose in WhatsApp',
+  sample_btn: 'Try with sample data',
+  r_pay_by_number_shown: 'The number of {name} is shown below. Open your UPI app, choose pay to mobile number, enter it and {amount} rupees. Check the name before your PIN.',
 };

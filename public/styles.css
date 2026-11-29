@@ -553,3 +553,6 @@ h1 { font-weight: 700; letter-spacing: -0.015em; }
 .ring { width: 96px; height: 96px; }
 .mic-zone { gap: 2px; }
 .bubble.bot.live .note:empty { display: none; }
+.lang-chip { min-width: 88px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 0.8em; font-weight: 700; color: var(--ink); }
+.sample-row { list-style: none; margin-top: 4px; }
+.sample-row .btn { min-height: 56px; }

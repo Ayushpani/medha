@@ -149,6 +149,8 @@ function scrollThread() {
 
 // Opening the talk screen from elsewhere starts a new conversation, unless one is waiting to be picked up again.
 function enterTalk() {
+  const info = LANGS.find((l) => l.code === getLang());
+  $('langChip').textContent = info ? info.name : '';
   if (screenNow() === 'talk') return;
   if (!convo.resume) clearThread();
   showScreen('talk');
@@ -956,7 +958,7 @@ function owedTo(target) {
 const UPI_APPS = [{ app: 'Google Pay', key: 'gpay' }, { app: 'PhonePe', key: 'phonepe' }, { app: 'Paytm', key: 'paytm' }];
 async function payByNumber(name, phone, amount) {
   const copy = async () => { try { await navigator.clipboard.writeText(phone); return true; } catch { return false; } };
-  await copy();
+  const copied = await copy();
   const open = async (a) => {
     await copy();
     const r = await device.openApp(a.app);
@@ -964,7 +966,7 @@ async function payByNumber(name, phone, amount) {
   };
   // Still listening for "galat hai": a wrong number is fixed here, not by starting again.
   convo.pending = { kind: 'review', payee: { name, amount }, field: 'phone' };
-  return say(t('r_pay_by_number', { name, amount }), {
+  return say(t(copied ? 'r_pay_by_number' : 'r_pay_by_number_shown', { name, amount }), {
     note: phone.replace(/(\d{5})(\d{5})/, '$1 $2') + ' · ₹' + amount,
     choices: [
       ...UPI_APPS.map((a) => ({ label: t('open_btn', { app: a.app }), primary: a.key === (state.settings.upiApp || 'gpay'), onClick: () => { state.settings.upiApp = a.key; save(); open(a); } })),
@@ -1990,6 +1992,10 @@ function renderHome() {
   const list = $('todayList');
   list.innerHTML = '';
   if (!items.length) list.appendChild(el('li', { class: 'row-empty', text: t('today_empty') }));
+  // Nothing saved at all (a first visit, or someone trying the live link): one tap fills a sample day.
+  if (!state.meds.length && !state.events.length && !state.memories.length) {
+    list.appendChild(el('li', { class: 'sample-row' }, [el('button', { class: 'btn outline', type: 'button', onclick: loadSample, text: t('sample_btn') })]));
+  }
   $('homeHint').textContent = homeHint();
 
   // One quiet card at most: a failed unlock to report, else the evening check-in.
@@ -2005,6 +2011,26 @@ function renderHome() {
     card.textContent = t('checkin_card');
     card.onclick = () => { state.lastCheckin = dateKey(); save(); card.hidden = true; startListening(); };
   } else card.hidden = true;
+}
+
+// A believable day to explore: two medicines, three things remembered, a visit today and a doctor's appointment.
+// No phone numbers, so nothing can be sent to a real person by mistake.
+function loadSample() {
+  const en = getLang() === 'en';
+  const at = (dayOff, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + dayOff); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const soon = new Date(Date.now() + 2 * 3_600_000);
+  const visit = soon.getHours() >= 8 && soon.getHours() <= 21 && soon.getDate() === new Date().getDate() ? at(0, soon.getHours()) : at(1, 11);
+  addMedicines([
+    { name: en ? 'BP tablet' : 'BP wali goli', dose: { amount: 1, unit: 'goli' }, slots: ['morning', 'night'], food: 'after', duration: { days: null, ongoing: true } },
+    { name: en ? 'Sugar tablet' : 'Sugar ki goli', dose: { amount: 1, unit: 'goli' }, slots: ['afternoon'], food: 'before', duration: { days: 30, ongoing: false } },
+  ]);
+  addMemory({ text: en ? 'My glasses are next to the TV' : 'Chashma TV ke paas rakha hai', subject: en ? 'Glasses' : 'Chashma', kind: 'place' });
+  addMemory({ text: en ? 'I owe the milkman 600 rupees' : 'Doodhwale ko 600 rupaye dene hain', subject: en ? 'Milkman' : 'Doodhwala', kind: 'money', person: en ? 'Milkman' : 'Doodhwala', amount: 600, direction: 'owe' });
+  addMemory({ text: en ? 'The electricity bill is in the blue cupboard' : 'Bijli ka bill neeli almirah mein hai', subject: en ? 'Electricity bill' : 'Bijli ka bill', kind: 'place' });
+  addEvent({ title: en ? 'Electrician is coming' : 'Electrician aayega', at: visit, remindAt: visit - 30 * 60_000 });
+  addEvent({ title: en ? 'Eye doctor appointment' : 'Aankh ke doctor ke paas jaana', at: at(2, 10), remindAt: at(2, 9) });
+  renderAll();
+  scheduleSync();
 }
 
 let yaadeinTab = 'memories';
@@ -2200,6 +2226,7 @@ function followLanguage(text, sttLang) {
 }
 
 function changeLang(code) {
+  if ($('langChip')) { const info = LANGS.find((l) => l.code === code); $('langChip').textContent = info ? info.name : ''; }
   state.appLang = code;
   setLang(code);
   setSpeechAppLang(code);
@@ -2260,6 +2287,8 @@ function wire() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('typeSheet').hidden = true; });
 
   $('openSettings').addEventListener('click', () => { showScreen('settings'); renderSettings(); });
+  // The language chip on the talk screen: if Medha switched language by mistake, one tap leads to the picker.
+  $('langChip').addEventListener('click', () => { goHome(); showScreen('settings'); renderSettings(); });
   $('settingsBack').addEventListener('click', goHome);
   for (const tab of document.querySelectorAll('.tab[data-go]')) tab.addEventListener('click', () => goTab(tab.dataset.go));
   $('openCalendarLink').addEventListener('click', () => openCalendar());
