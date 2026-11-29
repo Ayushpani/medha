@@ -59,6 +59,7 @@ Every line below is implemented and can be checked in the named file.
 - [x] WhatsApp messages prepared with the text filled in — `public/js/actions.js`
 - [x] UPI: pay by mobile number (copied, UPI app opened), by UPI ID (app opens with payee and amount filled), or by scanning a shop's QR; scam caution for new payees and a second yes above 2,000 rupees — `public/js/app.js` (`doPay`), `public/js/qr.js`
 - [x] Import people from the phone's contacts — `MedhaDevicePlugin.java` (`allContacts`)
+- [x] Notes by voice: "note le lo" or "hisaab likho", speak line by line, "bas" to finish. Saved as points or as a hisaab table (who, for what, gave, got, who owes whom), read aloud, and shared on WhatsApp as a message or a PDF. In the Android app the PDF opens straight in that person's WhatsApp chat — `public/js/notes.js`, `server/notes.js`, `MedhaDevicePlugin.java` (`shareFile`)
 
 **Talk**
 - [x] Hands-free: after each question Medha listens for the answer by itself — `public/js/app.js` (`say`)
@@ -83,6 +84,7 @@ Open the [live app](https://medha-o2lh.onrender.com) in Chrome, pick a language 
 | `Kal subah 10 baje doctor ke paas jaana hai` | A reminder tomorrow, shown on the calendar |
 | `Torch jalao` · `sabse paas wala chemist batao` · `Hanuman Chalisa sunao` | Done at once on the phone |
 | `Ankita ko 100 rupaye bhejne hain`, then a mobile number, then `galat hai` | Asks for the number, reads it back, and lets it be corrected in place |
+| `Hisaab likho`, then `Ramesh ko 500 diye cement ke liye`, `Suresh se 200 liye`, `bas`, then `Ankita ko bhej do` | A hisaab table with totals and who owes whom, then WhatsApp opens in Ankita's chat |
 | `Mera ATM pin 4321 hai` | Refused; never stored |
 | `Aaj kya hai?` | Today's medicines and plans, summarised |
 
@@ -110,7 +112,7 @@ All numbers come from scripts in this repository ([details](docs/ENGINEERING.md)
 
 The same benchmark found 9 of 15 AI requests failing under the free Groq limits before the fallback was made rate-limit aware; after the fix, 20 of 20 succeeded ([commit](https://github.com/Ayushpani/medha/commit/5981b88)).
 
-**Tests** (`npm test`, `npm run coverage`, `npm run e2e`): 53 unit and server tests; line coverage 94% for the on-phone engine, 97% for the medicine parser and the family alerts, 84% for the AI client; browser end-to-end tests of the whole app with no keys. All run in CI on every push.
+**Tests** (`npm test`, `npm run coverage`, `npm run e2e`): 61 unit and server tests; line coverage 94% for the on-phone engine, 97% for the medicine parser and the family alerts, 84% for the AI client; browser end-to-end tests of the whole app with no keys. All run in CI on every push.
 
 ## Quick start
 
@@ -212,7 +214,7 @@ All keys are optional. Put them in `.env` (git-ignored) or the host's secret set
 ## Testing
 
 ```bash
-npm test             # 53 unit and server tests
+npm test             # 61 unit and server tests
 npm run coverage     # the same, with line coverage
 npm run eval         # accuracy of the on-phone engine, development and held-out sets
 npm run e2e          # the whole app in headless Chrome, no keys (server running on :3000)
@@ -224,6 +226,7 @@ node scripts/bench.mjs [url]   # speed against a running server
 | `test/brain.test.js`, `test/parser.test.js` | Intents, Hinglish and Devanagari, numbers said as words, phone numbers and UPI IDs from speech, dates and times, people matching, privacy and secrets |
 | `test/server.test.js` | The real server with no keys: health, family sharing and validation, memories never shared, allowed origins, rate limits, alerts |
 | `test/agent-sanitize.test.js` | The AI's plan as untrusted input |
+| `test/notes.test.js` | Starting, ending and sharing a note in several languages, hisaab parsing without the AI, totals, and a valid PDF file |
 | `test/llm-fallback.test.js` | The fallback chain under free-tier rate limits |
 | `test/alerts-wake.test.js`, `test/family-alerts-send.test.js` | Missed-dose timing in the elder's time zone, one alert per dose, the wake word |
 | `test/e2e/run.mjs`, `voice-run.mjs` | The whole app, typed and hands-free by voice, including the fingerprint lock with a virtual sensor |

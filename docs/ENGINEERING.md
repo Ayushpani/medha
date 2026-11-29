@@ -92,7 +92,7 @@ Raw numbers: `docs/benchmarks.json`.
 
 | What | How | Count |
 |---|---|---|
-| Unit and server tests | `npm test` (Node's built-in runner) | 53 |
+| Unit and server tests | `npm test` (Node's built-in runner) | 61 |
 | Coverage | `npm run coverage` | `brain.js` 94% lines, `parser.js` 97%, `family-alerts.js` 97%, `llm.js` 84% |
 | Engine accuracy | `npm run eval -- --strict` | 133 labelled sentences, 6 languages |
 | Browser end to end, no keys | `npm run e2e` (headless Chrome) | onboarding, memories, medicines, payments, calls, WhatsApp, reminders, fingerprint lock, voice flow |

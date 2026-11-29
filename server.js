@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { llmConfigured, llmProviders } from './server/llm.js';
 import { runAgent } from './server/agent.js';
+import { structureNote } from './server/notes.js';
 import { ttsConfigured, synthesize } from './server/tts.js';
 import { sttConfigured, sttProviders, transcribe } from './server/stt.js';
 import { initPush, pushReady, pushPublicKey, subscribe, setSchedule } from './server/push.js';
@@ -174,6 +175,19 @@ app.post('/api/agent', limit(30), express.json({ limit: '300kb' }), async (req, 
     res.json(plan);
   } catch (err) {
     if (err.errors) console.warn('Agent failed:', err.errors.join(' | '));
+    res.status(502).json({ error: err.code || 'llm_failed' });
+  }
+});
+
+// ---------- Notes: dictated lines -> points or a hisaab table ----------
+
+app.post('/api/note', limit(20), express.json({ limit: '60kb' }), async (req, res) => {
+  if (!llmConfigured) return res.status(501).json({ error: 'key_not_set' });
+  const { lines, kind, lang } = req.body || {};
+  if (!Array.isArray(lines) || !lines.length) return res.status(400).json({ error: 'no_lines' });
+  try {
+    res.json(await structureNote({ lines, kind, lang }));
+  } catch (err) {
     res.status(502).json({ error: err.code || 'llm_failed' });
   }
 });

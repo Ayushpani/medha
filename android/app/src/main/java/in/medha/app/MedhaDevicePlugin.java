@@ -38,6 +38,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import android.util.Base64;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -345,6 +349,53 @@ public class MedhaDevicePlugin extends Plugin {
     @PluginMethod
     public void openUrl(PluginCall call) {
         start(call, new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    // Shares a file (a note's PDF). With a phone number, WhatsApp opens straight in that person's chat with the
+    // file attached; the person still taps send. Without one, or without WhatsApp, the share sheet opens.
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        String data = call.getString("data");
+        if (data == null || data.isEmpty()) { call.reject("no_data"); return; }
+        String name = call.getString("name", "medha-note.pdf").replaceAll("[^A-Za-z0-9._-]", "_");
+        String mime = call.getString("mime", "application/pdf");
+        String phone = call.getString("phone");
+        String text = call.getString("text");
+        try {
+            File dir = new File(getContext().getCacheDir(), "shared");
+            if (!dir.exists() && !dir.mkdirs()) throw new Exception("no cache dir");
+            File file = new File(dir, name);
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(Base64.decode(data, Base64.DEFAULT)); }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(mime);
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            PackageManager pm = getContext().getPackageManager();
+            if ("whatsapp".equals(call.getString("app"))) {
+                String digits = phone == null ? "" : phone.replaceAll("\\D", "");
+                if (digits.length() == 10) digits = "91" + digits;
+                for (String pkg : new String[] { "com.whatsapp", "com.whatsapp.w4b" }) {
+                    Intent wa = new Intent(send).setPackage(pkg);
+                    if (digits.length() >= 11) wa.putExtra("jid", digits + "@s.whatsapp.net");
+                    if (wa.resolveActivity(pm) == null) continue;
+                    getContext().startActivity(wa);
+                    JSObject r = new JSObject();
+                    r.put("direct", digits.length() >= 11);
+                    r.put("app", pkg);
+                    call.resolve(r);
+                    return;
+                }
+            }
+            Intent chooser = Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getContext().startActivity(chooser);
+            JSObject r = new JSObject();
+            r.put("direct", false);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("share_failed", e);
+        }
     }
 
     @PluginMethod

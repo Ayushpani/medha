@@ -10,8 +10,9 @@ import { missingField, applyCorrection, nameFromAnswer, detectIntent, doseTimes,
 import {
   state, save, onChange, newId, addMemory, updateMemory, removeMemory, getMemory, upsertPerson, removePerson,
   addEvent, removeEvent, upcomingEvents, dueEvents, markEvent, pruneEvents, todayDoses, tomorrowDoses, dosesOn, setStatus,
-  sweepMissed, addMedicines, removeMedicine, resetAll, getPhoto, setPhoto, shrinkImage, daysLeft, isActive, pushHistory, dateKey,
+  sweepMissed, addMedicines, removeMedicine, resetAll, getPhoto, setPhoto, shrinkImage, daysLeft, isActive, pushHistory, dateKey, addNote, removeNote,
 } from './store.js';
+import * as notes from './notes.js';
 import { listen, speak, stopSpeaking, setCloudVoice, prefetchVoice, setSpeechAppLang, browserSpeechSupported, micSupported, speechOutputSupported } from './voice.js';
 import { lockSupported, setupLock, unlock, encryptText, decryptText } from './lock.js';
 import { telLink, whatsappLink, upiLink, openLink, isPhone, isIOS, contactPickerSupported, pickContacts } from './actions.js';
@@ -74,6 +75,7 @@ function setChoices(items = []) {
   const box = $('choices');
   box.innerHTML = '';
   for (const item of items) {
+    if (item.node) { box.appendChild(item.node); continue; }
     if (item.toggles) {
       const row = el('div', { class: 'toggle-row' });
       for (const tg of item.toggles) {
@@ -408,6 +410,8 @@ async function handleText(text, meta = {}) {
   if (convo.turn && convo.turn.auto && !meta.fromVoice) stopAutoListen();   // typed while the app was listening
   clearTimeout(convo.returnTimer);
   convo.lastActive = Date.now();
+  // Dictating a note: every sentence is a line of the note until "bas".
+  if (convo.note && !convo.reminder) { followLanguage(text, meta.lang); return noteLine(text); }
   if (!convo.reminder) {
     enterTalk();
     const shown = $('heardText').textContent.trim();
@@ -421,12 +425,14 @@ async function handleText(text, meta = {}) {
   if (intent === 'stop') { stopSpeaking(); setTalk('reply'); return; }
   if (intent === 'repeat') return say(convo.lastReply || t('r_no_question'));
   if (convo.reminder) return handleReminderReply(intent);
+  if (convo.pending && convo.pending.kind === 'note_share' && await noteShareAnswer(text, intent)) return;
   if (intent === 'cancel' && convo.pending) { convo.pending = null; return say(t('r_cancelled')); }
   if (convo.pending && await handlePending(text, intent)) return;
 
   // Secrets are refused on the phone and never sent anywhere.
   if (brain.isSecret(text)) return say(t('r_secret_refuse'));
   if (!meta.unlocked) pushHistory('user', text);
+  if (await noteCommand(text)) return;
 
   if (intent === 'reset') {
     convo.pending = { kind: 'confirm', action: { type: 'reset' } };
@@ -848,6 +854,224 @@ function createEvent(text, date) {
   convo.pending = { kind: 'undo_event', id: e.id };
   renderHome();
   return say(t('r_event_saved', { when: formatWhen(date), title }), { note: t('undo_hint'), choices: undoChoices(), listen: true });
+}
+
+// ---------- Notes: "note le lo", "hisaab likho" ----------
+// Dictation: every sentence becomes a line until "bas". Then the AI (or the phone) tidies the lines into points
+// or a hisaab table, it is saved under Yaadein > Notes, and it can be read aloud, sent as a PDF or sent as text.
+
+function noteLabels() {
+  return {
+    title: t('note_default_title'),
+    date: (ms) => formatDateLong(new Date(ms)) + ' · ' + new Date(ms).toLocaleTimeString(getLang() === 'en' ? 'en-IN' : 'hi-IN', { hour: 'numeric', minute: '2-digit' }),
+    gave: t('note_gave'), got: t('note_got'), who: t('note_who'), what: t('note_what'), total: t('note_total'), balance: t('note_balance'),
+    theyOwe: (name, amount) => t('note_they_owe', { name, amount }),
+    youOwe: (name, amount) => t('note_you_owe', { name, amount }),
+    footer: t('note_footer'),
+  };
+}
+
+// The note as it looks on screen: points, or a small table with totals.
+function noteCard(note, live = false) {
+  const card = el('div', { class: 'note-card' + (live ? ' live' : '') });
+  if (!live) card.appendChild(el('div', { class: 'note-title', text: note.title || t('note_default_title') }));
+  if (note.kind === 'hisaab' && note.rows.length) {
+    const table = el('table', { class: 'note-table' });
+    table.appendChild(el('tr', {}, [el('th', { text: t('note_who') }), el('th', { text: t('note_what') }), el('th', { class: 'num', text: t('note_gave') }), el('th', { class: 'num', text: t('note_got') })]));
+    for (const r of note.rows) {
+      table.appendChild(el('tr', {}, [el('td', { text: r.person || '-' }), el('td', { text: r.item || '' }),
+        el('td', { class: 'num gave', text: r.gave ? notes.rupees(r.gave) : '' }), el('td', { class: 'num got', text: r.got ? notes.rupees(r.got) : '' })]));
+    }
+    const s = notes.totals(note);
+    table.appendChild(el('tr', { class: 'total' }, [el('td', { text: t('note_total') }), el('td', { text: '' }), el('td', { class: 'num', text: notes.rupees(s.gave) }), el('td', { class: 'num', text: notes.rupees(s.got) })]));
+    card.appendChild(table);
+    const owed = s.people.filter((p) => p.person !== '-' && p.net);
+    if (owed.length) {
+      card.appendChild(el('ul', { class: 'note-points balance' }, owed.map((p) => el('li', {
+        text: p.net > 0 ? t('note_they_owe', { name: p.person, amount: notes.rupees(p.net) }) : t('note_you_owe', { name: p.person, amount: notes.rupees(-p.net) }),
+      }))));
+    }
+  }
+  const points = live ? note.lines : note.points;
+  if (points.length) card.appendChild(el('ul', { class: 'note-points' }, points.map((p) => el('li', { text: p }))));
+  if (live && !points.length) card.appendChild(el('p', { class: 'note-empty', text: t('note_live_empty') }));
+  return card;
+}
+
+async function noteCommand(text) {
+  const start = notes.noteStart(text);
+  if (start) { await startNote(start); return true; }
+  if (!state.notes.length) return false;
+  const onScreen = Boolean(convo.shownNote && Date.now() - convo.shownNote.at < 5 * 60_000 && screenNow() === 'talk');
+  const share = notes.noteShare(text, { noteOnScreen: onScreen });
+  if (share) {
+    const note = (onScreen && getNote(convo.shownNote.id)) || notes.findNote(text, state.notes);
+    await shareNoteTo(note, share.target, share);
+    return true;
+  }
+  if (notes.noteShow(text)) { await showNote(notes.findNote(text, state.notes), { read: true }); return true; }
+  return false;
+}
+
+const getNote = (id) => state.notes.find((n) => n.id === id) || null;
+
+function startNote({ kind, first }) {
+  convo.pending = null;
+  convo.note = { kind, lines: first ? [first.trim()] : [], at: Date.now() };
+  return say(t(kind === 'hisaab' ? 'r_hisaab_start' : 'r_note_start'), { choices: liveNoteChoices(), listen: true });
+}
+
+function liveNoteChoices() {
+  const n = convo.note;
+  return [
+    { node: noteCard({ kind: n.kind, lines: n.lines, points: [], rows: [] }, true) },
+    { label: t('note_done_btn'), primary: true, onClick: () => finishNote() },
+    n.lines.length ? { label: t('note_undo_btn'), onClick: () => noteLine('__undo__') } : null,
+    { label: t('note_discard_btn'), onClick: () => noteLine('__discard__') },
+  ].filter(Boolean);
+}
+
+// One dictated sentence. Nothing is spoken back, so the person can keep talking; the line appears on screen.
+function noteLine(text) {
+  const n = convo.note;
+  if (!n) return;
+  convo.autoMisses = 0;
+  $('heardText').textContent = '';
+  if (text === '__discard__' || notes.noteDiscard(text)) { convo.note = null; return say(t('r_note_discarded')); }
+  if (notes.noteEnd(text)) return finishNote();
+  if (text === '__undo__' || notes.noteUndo(text)) n.lines.pop();
+  else n.lines.push(text.replace(/^(aur|and|phir|fir|next|आणि|और|फिर)\s+/i, '').trim());
+  $('replyText').textContent = t('r_note_live', { n: n.lines.length });
+  $('replyNote').textContent = t('note_end_hint');
+  setChoices(liveNoteChoices());
+  setTalk('reply');
+  scrollThread();
+  if (handsFree() && !convo.turn) startListening({ answer: true });
+}
+
+async function finishNote() {
+  const n = convo.note;
+  if (!n) return;
+  stopAutoListen();
+  if (!n.lines.length) { convo.note = null; return say(t('r_note_empty')); }
+  setChoices([]);
+  setTalk('thinking');
+  convo.busy = true;
+  let made;
+  try { made = await notes.structure(n.lines, n.kind, getLang(), config.llm && navigator.onLine); }
+  finally { convo.busy = false; }
+  convo.note = null;
+  const note = addNote({ ...made, lines: n.lines, title: made.title || defaultNoteTitle(made) });
+  renderAll();
+  return showNote(note, { saved: true });
+}
+
+function defaultNoteTitle(n) {
+  if (n.kind === 'hisaab') {
+    const people = [...new Set(n.rows.map((r) => r.person).filter(Boolean))];
+    if (people.length === 1) return t('note_hisaab_of', { name: people[0] });
+    return t('note_hisaab_title');
+  }
+  return t('note_default_title');
+}
+
+// What Medha says when reading a note aloud.
+function noteSpeech(note) {
+  const parts = [note.title || t('note_default_title')];
+  if (note.kind === 'hisaab') {
+    for (const r of note.rows) parts.push([r.person, r.item].filter(Boolean).join(', ') + ': ' + (r.gave ? t('note_gave') + ' ' + r.gave : t('note_got') + ' ' + r.got) + ' ' + t('rupees_word'));
+    const s = notes.totals(note);
+    for (const p of s.people) if (p.person !== '-' && p.net) parts.push(p.net > 0 ? t('note_they_owe', { name: p.person, amount: p.net + ' ' + t('rupees_word') }) : t('note_you_owe', { name: p.person, amount: -p.net + ' ' + t('rupees_word') }));
+  }
+  parts.push(...note.points);
+  return parts.join('. ').replace(/₹/g, '');
+}
+
+function showNote(note, { saved = false, read = false } = {}) {
+  if (!note) return say(t('r_no_notes'));
+  convo.shownNote = { id: note.id, at: Date.now() };
+  convo.pending = { kind: 'note_share', id: note.id };
+  const s = notes.totals(note);
+  const line = saved
+    ? (note.kind === 'hisaab' ? t('r_hisaab_saved', { n: note.rows.length, gave: notes.rupees(s.gave), got: notes.rupees(s.got) }) : t('r_note_saved', { n: note.points.length }))
+    : t('r_note_here', { title: note.title || t('note_default_title') });
+  const text = line + ' ' + t('r_note_share_q');
+  return say(text, {
+    speech: read ? noteSpeech(note) + '. ' + t('r_note_share_q') : null,
+    choices: [
+      { node: noteCard(note) },
+      { label: t('note_wa_btn'), style: 'go', onClick: () => askNoteWho(note) },
+      { label: t('note_pdf_btn'), onClick: () => sendNotePdf(note, null) },
+      { label: t('note_read_btn'), onClick: () => { stopAutoListen(); speak(noteSpeech(note), { rate: state.settings.rate }); } },
+      { label: t('ok'), onClick: () => { convo.pending = null; goHome(); } },
+    ],
+    listen: true,
+  });
+}
+
+function askNoteWho(note) {
+  convo.pending = { kind: 'note_share', id: note.id, asked: true };
+  const known = state.people.filter((p) => p.phone).slice(0, 4);
+  return say(t('r_note_who'), {
+    choices: [
+      ...known.map((p) => ({ label: displayName(p.name), onClick: () => shareNoteTo(note, p.name) })),
+      { label: t('pick_in_whatsapp_btn'), onClick: () => shareNoteTo(note, null) },
+    ],
+    listen: true,
+  });
+}
+
+// The answer to "kisi ko bhejna hai?": a name, yes, no, or something else entirely (handled as a new request).
+async function noteShareAnswer(text, intent) {
+  const note = getNote(convo.pending.id);
+  if (!note) { convo.pending = null; return false; }
+  if (intent === 'no') { convo.pending = null; await say(t('r_note_kept')); return true; }
+  const share = notes.noteShare(text, { noteOnScreen: true });
+  if (share) { await shareNoteTo(note, share.target, share); return true; }
+  if (intent === 'yes' && text.split(/\s+/).length <= 3) { await askNoteWho(note); return true; }
+  // Just a name: "Ankita", "Ankita ko", "beti ko".
+  const name = text.replace(/[।.!?,]/g, '').replace(/\s+(ko|को|la|ला|to)$/i, '').trim();
+  if (name.split(/\s+/).length <= 3 && !brain.classify(text).intent.match(/^(question|pay|call|device|today)$/)
+      && (brain.findPerson(name, state.people) || convo.pending.asked || /\s(ko|को|la|ला)$/i.test(text.trim()))) {
+    await shareNoteTo(note, name);
+    return true;
+  }
+  convo.pending = null;
+  return false;
+}
+
+async function shareNoteTo(note, target, { pdf = false } = {}) {
+  convo.pending = null;
+  let person = target ? brain.findPerson(target, state.people.filter((p) => p.phone)) || brain.findPerson(target, state.people) : null;
+  if (target && (!person || !person.phone)) {
+    const found = await contactFor(target, (c) => shareNoteTo(note, c.name, { pdf }));
+    if (found === 'asked') return;
+    if (found) person = found;
+  }
+  const name = displayName(person ? person.name : target || '');
+  const phone = (person && person.phone) || null;
+  const text = notes.noteText(note, noteLabels());
+  const asPdf = device.isNativeApp || pdf;
+  const choices = asPdf
+    ? [{ label: phone ? t('note_send_pdf_to', { name }) : t('note_pdf_btn'), style: 'go', onClick: () => sendNotePdf(note, phone) },
+      { label: t('note_send_text_btn'), href: whatsappLink(phone, text), onClick: () => { convo.pending = null; } }]
+    : [{ label: phone ? t('note_send_text_to', { name }) : t('note_send_text_btn'), href: whatsappLink(phone, text), style: 'go', onClick: () => { convo.pending = null; } },
+      { label: t('note_pdf_btn'), onClick: () => sendNotePdf(note, phone) }];
+  choices.push({ label: t('cancel'), onClick: cancelPending });
+  convo.pending = { kind: 'confirm', action: { type: 'run', run: () => (asPdf ? sendNotePdf(note, phone) : openLink(whatsappLink(phone, text))) } };
+  const line = phone ? t('r_note_send_confirm', { name }) : target ? t('r_note_no_number', { name }) : t('r_note_pick_chat');
+  return say(line, { choices, listen: true });
+}
+
+async function sendNotePdf(note, phone) {
+  convo.pending = null;
+  stopAutoListen();
+  try {
+    const how = await notes.sharePdf(note, noteLabels(), { phone, text: note.title || '' });
+    if (how === 'download') return say(t('r_note_downloaded'));
+  } catch {
+    return say(t('r_note_pdf_failed'));
+  }
 }
 
 // ---------- Kar do: calls, WhatsApp, UPI ----------
@@ -2152,6 +2376,20 @@ function renderYaadein() {
       list.appendChild(el('li', { class: 'row' }, [
         el('div', { class: 'row-main' }, [el('div', { class: 'row-title', text: e.title }), el('div', { class: 'row-sub', text: formatWhen(new Date(e.at)) })]),
         confirmButton(t('delete'), () => { removeEvent(e.id); renderAll(); }),
+      ]));
+    }
+  } else if (yaadeinTab === 'notes') {
+    if (!state.notes.length) return empty('empty_notes');
+    for (const n of state.notes) {
+      const s = notes.totals(n);
+      const what = n.kind === 'hisaab' ? t('note_rows', { n: n.rows.length }) + ' · ' + t('note_gave') + ' ' + notes.rupees(s.gave) + ' · ' + t('note_got') + ' ' + notes.rupees(s.got) : t('note_count', { n: n.points.length });
+      list.appendChild(el('li', { class: 'row' }, [
+        el('div', { class: 'row-main', role: 'button', tabindex: '0', onclick: () => showNote(n) }, [
+          el('div', { class: 'row-title', text: n.title || t('note_default_title') }),
+          el('div', { class: 'row-sub', text: formatToldOn(n.createdAt) + ' · ' + what }),
+        ]),
+        el('button', { type: 'button', class: 'row-btn', 'aria-label': t('note_pdf_btn'), html: ICONS.share, onclick: () => sendNotePdf(n, null) }),
+        confirmButton(t('delete'), () => { removeNote(n.id); renderAll(); }),
       ]));
     }
   } else {

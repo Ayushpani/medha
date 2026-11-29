@@ -35,6 +35,7 @@ function fresh() {
     memories: [],
     people: [],
     events: [],
+    notes: [],           // dictated notes and hisaab tables, newest first
     meds: [],
     log: {},
     alerts: [],
@@ -149,6 +150,18 @@ export function addEvent({ title, at, remindAt }) {
   state.events.sort((a, b) => a.at - b.at);
   save();
   return e;
+}
+
+export function addNote(n) {
+  const note = { id: newId('n'), createdAt: Date.now(), kind: 'points', title: '', points: [], rows: [], lines: [], ...n };
+  state.notes = [note, ...(state.notes || [])].slice(0, 200);
+  save();
+  return note;
+}
+
+export function removeNote(id) {
+  state.notes = (state.notes || []).filter((n) => n.id !== id);
+  save();
 }
 
 export function removeEvent(id) {
