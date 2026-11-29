@@ -1,0 +1,121 @@
+# Medha: engineering notes
+
+How Medha is built, why it is built that way, and how each claim can be checked. Every number below comes from a
+script in this repository; run it yourself to get your own.
+
+## 1. Architecture in one picture
+
+```
+ Phone (web app or Android app, same code)                        Server (Node 20, Express; Render or docker compose)
+ ┌───────────────────────────────────────────────────────┐        ┌───────────────────────────────────────────────┐
+ │ Voice in   cloud STT ──or── phone's own recogniser     │  HTTPS │ /api/transcribe  Sarvam saaras:v4 → Groq Whisper│
+ │            wake word "Medha" (wake.js)                 │ ─────► │ /api/agent       Groq (3 models) → Sarvam-105b  │
+ │ Understand on-phone engine (brain.js, ~0.3 ms)         │        │                  rate-limit aware fallback      │
+ │            → AI only when it adds something            │        │                  plan sanitiser (untrusted AI)  │
+ │ Act        phone controls via MedhaDevice plugin       │        │ /api/tts         Sarvam bulbul:v3               │
+ │            (torch, alarms, calls, apps, contacts,      │        │ /api/family/*    family view + missed-dose      │
+ │             calendar, spoken locked-screen reminders)  │        │                  alerts (web push, every min)   │
+ │ Remember   everything stays on the phone (localStorage)│        │ /api/push/*      reminder push for the web app  │
+ │            private memories AES-GCM, key from passkey  │        └───────────────────────────────────────────────┘
+ │ Voice out  Sarvam voice ──or── phone's own voice       │
+ └───────────────────────────────────────────────────────┘
+```
+
+Every cloud piece has an on-phone fallback, so Medha keeps working with no keys, no internet, or a provider down:
+
+| Step | First choice | Fallback | With nothing configured |
+|---|---|---|---|
+| Speech to text | Sarvam `saaras:v4` | Groq Whisper | the phone's own recogniser |
+| Understanding | Groq (`qwen3.8-27b`, `gpt-oss-120b`, `gpt-oss-20b`) | Sarvam `sarvam-105b` | on-phone engine (`public/js/brain.js`) |
+| Voice | Sarvam `bulbul:v3` | — | the phone's own voice (Android TTS / browser) |
+| Reminders | spoken alarm on Android, even locked (`SpeakService.java`) | web push | in-app reminder while open |
+
+## 2. Design decisions
+
+**On-phone engine first, AI second.** Phone controls ("torch jalao", "sabse paas chemist") are answered on the phone
+in under a millisecond, so they never wait for the network. Secrets (PIN, OTP, CVV) are refused on the phone and never
+sent anywhere. The AI is used for what rules cannot do well: free-form questions across many memories, clean titles,
+and languages the rules cover thinly.
+
+**The AI is untrusted input.** Its JSON plan passes through `sanitizePlan` (`server/agent.js`): unknown action types are
+dropped, at most six actions, a memory can only be changed by an id the phone sent, payments carry only a well-formed UPI
+ID or 10-digit number, text is length-bounded. Tested in `test/agent-sanitize.test.js`.
+
+**Nothing irreversible happens without the person.** Calls, messages and payments are prepared, then confirmed by voice
+or tap; money always leaves through the person's own UPI app and PIN. A UPI ID or number heard by speech recognition is
+read back digit by digit before it is saved, and "galat hai" replaces it instead of cancelling.
+
+**Do only what was asked.** The agent prompt requires every action to come from the current sentence, never from earlier
+turns; sharing location asks who to send it to; a stray "haan" with no question open is ignored.
+
+**Privacy by where the data lives.** Memories, people and photos stay in the phone's storage. The AI sees only the
+memories relevant to the question and, for people, only whether a number or UPI ID exists (`hasPhone`, `hasUpi`), never
+the number. Private memories are encrypted with AES-GCM under a key derived from the phone's passkey (WebAuthn PRF), so
+they can be read only after a fingerprint (`public/js/lock.js`). The family page receives medicines, today's doses and
+plans, never memories.
+
+**Free tiers, used carefully.** Groq's free tier allows about 8,000 tokens a minute per model and one request is about
+3,000. `server/llm.js` reads the provider's own retry hint, waits out short limits, and waits for the first free model
+rather than failing (section 4). The Render free server keeps itself awake by calling its own public address every
+10 minutes (`server.js`), because GitHub's scheduled workflows are best-effort.
+
+## 3. Accuracy of the on-phone engine
+
+`npm run eval` scores `classify()` on labelled sentences (`test/eval/`). The development set was used to improve the
+rules; the **held-out set was written afterwards and is never used to change them**, so it is the honest number.
+
+| Set | Sentences | Correct | Hinglish | Hindi | English | Marathi | Bengali | Tamil |
+|---|---|---|---|---|---|---|---|---|
+| Held-out | 50 | **94.0%** | 96% | 100% | 90% | 75% | 100% | 100% |
+| Development | 83 | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+
+About 0.3 ms per sentence. Misses are listed by the script and in `docs/eval-results.json`; with the AI reachable they
+are understood by the AI instead. CI fails if accuracy drops below `test/eval/floor.json`.
+
+## 4. Speed, measured on the live server
+
+`node scripts/bench.mjs` against https://medha-o2lh.onrender.com (free Render instance, Singapore), from India,
+29 Nov 2026, 20 AI requests at about 27 a minute (heavier than one person speaking):
+
+| Step | Median | Slowest 10% |
+|---|---|---|
+| Network round trip | 78 ms | 249 ms |
+| On-phone engine | 0.3 ms | — |
+| Understanding (AI) | 983 ms | 4.6 s (when waiting out a rate limit) |
+| Voice (Sarvam TTS) | 228 ms | 2.3 s |
+| Speech to text, 19.5 s of audio | 1.0 s | 1.1 s |
+
+Before the rate-limit fix the same benchmark had 9 of 15 AI requests failing; after it, 20 of 20 succeeded.
+Raw numbers: `docs/benchmarks.json`.
+
+## 5. Tests
+
+| What | How | Count |
+|---|---|---|
+| Unit and server tests | `npm test` (Node's built-in runner) | 53 |
+| Coverage | `npm run coverage` | `brain.js` 94% lines, `parser.js` 97%, `family-alerts.js` 97%, `llm.js` 84% |
+| Engine accuracy | `npm run eval -- --strict` | 133 labelled sentences, 6 languages |
+| Browser end to end, no keys | `npm run e2e` (headless Chrome) | onboarding, memories, medicines, payments, calls, WhatsApp, reminders, fingerprint lock, voice flow |
+| Other e2e with stand-ins | `test/e2e/` (Wispr streaming, STT chain, AI fallback) | see `test/e2e/README.md` |
+
+What the server tests cover (`test/server.test.js`): health and config with no keys, the app and family page served,
+family sharing validation, that memories are never shared, family alert subscriptions refused when insecure, which
+origins may call the API, a clean 404, and rate limiting. The AI fallback under rate limits is tested with a stand-in
+provider (`test/llm-fallback.test.js`).
+
+CI (`.github/workflows/ci.yml`) runs on every push: tests with coverage, the accuracy floors, the browser end-to-end
+tests, and `docker compose up` with no keys. A second workflow builds the Android APK.
+
+## 6. Limits, stated plainly
+
+- **Wake word works only while Medha is open on screen.** Always-on listening needs the phone's dedicated low-power chip,
+  which apps cannot use, and Android blocks background microphone use. While waiting for "Medha" in the Android app,
+  system and media sounds are muted (restored as soon as the app is left or Medha speaks).
+- **UPI payments finish in the person's UPI app with their PIN.** No app can move money without it.
+- **Free Render storage is wiped on redeploy.** Family sharing and alert subscriptions are re-sent by the phones, so they
+  recover after the next sync; memories are unaffected because they live on the phone.
+- **Free AI tiers have limits.** Under sustained heavy use the slowest replies take a few seconds while a limit is
+  waited out; with every provider down, the on-phone engine answers.
+- **On-phone engine is strongest in Hindi and Hinglish.** Marathi, Bengali and Tamil are covered for common commands;
+  the AI handles the rest.
+- **Data lives on one phone.** Clearing the browser or uninstalling loses memories. Encrypted backup is future work.

@@ -1,0 +1,44 @@
+{
+  "base": "https://medha-o2lh.onrender.com",
+  "at": "2026-11-29T05:11:36.135Z",
+  "rounds": 4,
+  "firstHealthMs": 171,
+  "network": {
+    "n": 5,
+    "median": 78,
+    "p90": 249,
+    "min": 69,
+    "max": 249
+  },
+  "onPhone": {
+    "n": 2000,
+    "median": 0,
+    "p90": 0,
+    "min": 0,
+    "max": 7,
+    "unit": "ms"
+  },
+  "thinking": {
+    "n": 20,
+    "median": 983,
+    "p90": 4638,
+    "min": 650,
+    "max": 5257
+  },
+  "voice": {
+    "n": 8,
+    "median": 228,
+    "p90": 2301,
+    "min": 86,
+    "max": 2301
+  },
+  "speechToText": {
+    "n": 4,
+    "median": 1037,
+    "p90": 1061,
+    "min": 914,
+    "max": 1061,
+    "audioSeconds": 19.5
+  },
+  "failures": []
+}
